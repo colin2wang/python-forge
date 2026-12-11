@@ -4,32 +4,45 @@ __pycache__/
 *$py.class
 *.so
 *.egg-info/
+
 # Backups
 *.bak
 *.bak.*
 *.py.bak.*
+
 # Runtime state (regenerable, not source)
 team_health.json
 notify_history.jsonl
 training.pid
+
 # Checkpoints (large + rebuildable)
 checkpoints/
 *.safetensors
 *.gguf
+
 # SQLite WAL/SHM (runtime)
 *.db-wal
 *.db-shm
 *.db
 *.sqlite3
+
 # Build output
 dist/
 build/
+
 # Misc
 *.tmp
 *.swp
 .DS_Store
 .backups/
+
 # Test / coverage
 .pytest_cache/
 .coverage
 htmlcov/
+
+# IDEs
+.idea/
+
+# AI Codes
+.atomcode/

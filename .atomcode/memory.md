@@ -1,1 +1,0 @@
-- python-forge 仓库有中文训练数据常量（pubaudit_rules.py 法规标签、collect_short_drama.py 短剧种子、augment_drama.py 钩子同义表），是功能性数据，英文化任务中保留不译 <!-- atomcode-memory:v1 {"id":"m-af5eb212-99ca-46da-9a4b-4bf808f7d57a","created_at":"2026-12-11T13:37:23.840Z","updated_at":"2026-12-11T13:37:23.840Z","topic":"comment-cleanup","status":"active","pinned":false} -->
