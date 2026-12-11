@@ -1,0 +1,24 @@
+goal_id: writer_dual_lit_v1
+description: '作家风格训练 (Phase 2: 文学过滤子集, 29万字)'
+base_model: Qwen2.5-0.5B-Instruct
+dataset:
+  sources:
+  - type: local_file
+    name: writer_dual_lit_v1
+    path: ~/.forge/data/training/writer_dual_lit
+    formats:
+    - md
+    - txt
+    recursive: false
+training:
+  max_attempts: 10
+  data_min_new: 50
+  target_epochs: 2
+  batch_size: 4
+  seq_len: 1024
+  stale_after_hours: 24
+evaluation:
+  l1_after_every_train: true
+safety:
+  max_daily_trainings: 5
+  min_cooldown_seconds: 7200

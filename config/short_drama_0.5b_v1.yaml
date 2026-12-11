@@ -1,0 +1,49 @@
+# 短剧 0.5B 全参训练 runtime config
+# 自动被 skills/train.py + agent.py 读取
+
+dataset:
+  type: short_drama_v1
+  format: jsonl
+  path: ~/.forge/data/training/labeled/short_drama_0.5b.jsonl
+  fields:
+    - script_id
+    - genre
+    - hook_type
+    - prompt        # 输入: 题材 + 钩子类型 + 主角设定
+    - response      # 输出: 完整 1-3 拍脚本 (5 维结构化)
+  schema: |
+    response = {
+      "scene_1_hook": "前 30 秒钩子, 身份反转/危机/悬念",
+      "scene_2_conflict": "第 1 拍, 冲突引入 + 升级",
+      "scene_3_climax": "第 2 拍, 反转/爽点",
+      "scene_4_resolution": "第 3 拍, 解决/留白",
+      "characters": [{"name", "age", "occupation", "want"}],
+      "key_dialogue": ["3 句金句对白"]
+    }
+  template: |
+    <|im_start|>system
+    你是 0.5B 短剧作家模型. 你的任务: 根据输入的题材+钩子+主角设定, 生成 1-3 拍完整短剧脚本.
+    严格按 JSON schema 输出: scene_1_hook + scene_2_conflict + scene_3_climax + scene_4_resolution + characters + key_dialogue.
+    <|im_end|>
+    <|im_start|>user
+    题材: {genre}
+    钩子类型: {hook_type}
+    主角: {protagonist_setup}
+    <|im_end|>
+    <|im_start|>assistant
+    {response}
+    <|im_end|>
+
+training:
+  method: full_finetune
+  base_model: Qwen2.5-0.5B-Instruct
+  epochs: 3
+  batch_size: 2
+  grad_accum: 4
+  seq_len: 2048
+  lr: 3e-5
+  output_dir: ~/.forge/checkpoints/short_drama_0.5b_v1
+
+eval:
+  primary: hook_strength
+  pass_threshold: 0.65

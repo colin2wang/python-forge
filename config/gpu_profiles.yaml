@@ -1,0 +1,78 @@
+# gpu_profiles.yaml — GPU 配置知识库 (PRD §3.2 + §3.2b 社区实测)
+#
+# P1: think/gpu_advisor.py 用此文件给出训练建议。
+# 当前 fdetext01 主机 (RTX 5060 Ti 16GB) 已实测, 其它配置抄 PRD §3.2。
+
+profiles:
+  rtx_5060ti_16gb:
+    name: "NVIDIA GeForce RTX 5060 Ti"
+    vram_gb: 16
+    sm: "12.0"                    # Blackwell
+    notes: "本机 fdetext01 默认配置, 已 nvidia-smi 实测 (43°C, 162MiB 空闲)"
+
+    recommended:
+      - base_model: "Qwen3-8B-Instruct"
+        quantization: "4-bit (NF4)"
+        max_lora_r: 64
+        max_batch: 2
+        max_grad_accum: 8
+        max_seq_len: 1024
+        estimated_vram_gb: "11-14"
+        estimated_time: "8-12 hours"
+        risk_level: "low"
+        notes: "实测 11-14GB (QLoRA r=32 b=1 seq=1024)"
+
+      - base_model: "Qwen3-3B-Instruct"
+        quantization: "4-bit (NF4)"
+        max_lora_r: 64
+        max_batch: 4
+        max_grad_accum: 4
+        max_seq_len: 2048
+        estimated_vram_gb: "6-9"
+        estimated_time: "4-6 hours"
+        risk_level: "low"
+
+    warnings:
+      - "16GB 不建议 Qwen3-14B 全参"
+      - "必须启用 Unsloth + gradient checkpointing + double quantization"
+
+  v100_32gb:
+    name: "NVIDIA Tesla V100"
+    vram_gb: 32
+    sm: "7.0"                     # Volta
+    notes: "PRD §3.2 列出的 V100 配置"
+    recommended:
+      - base_model: "Qwen3-14B-Instruct"
+        quantization: "4-bit (NF4)"
+        max_lora_r: 64
+        max_batch: 1
+        max_grad_accum: 8
+        max_seq_len: 2048
+        estimated_vram_gb: "26-32"
+        estimated_time: "20-30 hours"
+        risk_level: "high"
+        notes: "极限使用, 需谨慎"
+
+      - base_model: "Qwen3-8B-Instruct"
+        quantization: "fp16"
+        max_lora_r: 64
+        max_batch: 2
+        max_grad_accum: 4
+        max_seq_len: 2048
+        require_grad_ckpt: true
+        estimated_vram_gb: "16-22"
+        estimated_time: "8-14 hours"
+        risk_level: "low"
+        notes: "V100 不支持 bf16 (需 SM 8.0+), 必须 fp16 AMP + GradScaler"
+
+    warnings:
+      - "V100 无 FA2 (Flash Attention 2)"
+      - "V100 不支持 bf16"
+      - "r=128 过于激进, V100 会 OOM"
+
+# 已验证 VRAM 估算 (Workflow 修正, PRD §3.2b)
+verified_vram_estimates:
+  "8B QLoRA r=32 b=1 seq=1024": "11-14 GB"
+  "8B QLoRA r=64 b=2 seq=1024": "14-16 GB (紧)"
+  "14B QLoRA r=16 b=1 seq=2048": "20-26 GB"
+  "14B QLoRA r=64 b=1 seq=2048": "26-32 GB (V100 极限)"

@@ -1,0 +1,39 @@
+# 短剧 0.5B + FDE 故事会 LoRA (在短剧 base 上 LoRA r=32)
+# 训练: 当短剧 base ready (cron 完成) 后, Forge自动启动此 LoRA
+
+dataset:
+  type: fde_story_0.5b_lora_v1
+  format: jsonl
+  base_model: Qwen2.5-0.5B-Instruct
+  path: ~/.forge/data/training/raw/fde_0.5B_seed_*.jsonl
+  fields: [script_id, genre, hook_type, characters, scenes, key_dialogue, prompt]
+  template: |
+    <|im_start|>system
+    你是 FDE 故事会作家模型 (LoRA 在短剧 0.5B 基础). 根据输入的 FDE 案例, 生成 5 维结构短剧脚本.
+    严格按 5 维输出: scene_1_hook + scene_2_conflict + scene_3_climax + scene_4_resolution + key_dialogue.
+    保留 FDE 风格: 钩子强 (前 30 秒抓人), 冲突密集 (每拍 1 冲突), 节点网络 (5 类 18 坑), 证据链对齐.
+    <|im_end|>
+    <|im_start|>user
+    FDE 案例: {prompt}
+    <|im_end|>
+    <|im_start|>assistant
+    {response}
+    <|im_end|>
+
+training:
+  method: lora
+  base_model: Qwen2.5-0.5B-Instruct
+  rank: 32
+  alpha: 64
+  dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj]
+  epochs: 5
+  batch_size: 4
+  grad_accum: 2
+  seq_len: 1024
+  lr: 1e-4
+  output_dir: ~/.forge/checkpoints/fde_story_0.5b_lora_v1
+
+eval:
+  primary: hook_strength
+  pass_threshold: 0.60

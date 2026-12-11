@@ -1,0 +1,25 @@
+goal_id: writer_dual_lit_v3
+description: '作家风格训练 v3 (Curriculum: 3 epoch, batch=2, neftune=10)'
+base_model: Qwen2.5-0.5B-Instruct
+dataset:
+  sources:
+  - type: local_file
+    name: writer_dual_lit_v1
+    path: ~/.forge/data/training/writer_dual_lit
+    formats:
+    - md
+    - txt
+    recursive: false
+training:
+  max_attempts: 10
+  data_min_new: 50
+  target_epochs: 3
+  batch_size: 2
+  grad_accum: 4
+  seq_len: 1024
+  stale_after_hours: 24
+evaluation:
+  l1_after_every_train: true
+safety:
+  max_daily_trainings: 5
+  min_cooldown_seconds: 7200

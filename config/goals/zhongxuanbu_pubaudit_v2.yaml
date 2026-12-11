@@ -1,0 +1,318 @@
+# goal-3.0.yaml — 中宣部出版审核 SLM v2 专项逻辑训练目标契约
+# 灵犀 2026-08-27 拍板 v2: 从法规出发 → 隐晦表达识别 + 意图识别专项
+# 设计原则:
+#   - 不再以单本文学作品为中心,改以法规文本为 source-of-truth
+#   - 5段 CoT 推理链为强制结构 (literal / potential_intent / regulation_match / argument / confidence)
+#   - 13 风险标签 × 5 法规 × 4 处置的可达组合全覆盖
+#   - 多评委共识为主指标 (防 qwen3 自评 bias)
+#   - 隐晦度 0-3 分级 (L0 关键词/L1 同义/L2 学术外衣/L3 古语指代)
+
+schema_version: goal-3.0
+task_id: zhongxuanbu_pubaudit_v2
+
+data_requirements:
+  min_samples_per_label: 1
+  quality_gate:
+    # 5 段 CoT 最小长度 (字符) — v23.3 (灵犀 2026-09-14) 由 150 升 1200
+    min_cot_length: 80  # Spec29b (coco 2026-09-15): 压缩后 CoT ~100 字, 1200 → 80 适配 r2_short
+    max_cot_failure_rate: 0.10
+    max_cliche_rate: 0.10
+    max_dominant_ratio: 0.80
+    # Spec29b (coco 2026-09-15): token 长度硬门, 跑前 tokenize 测 max,
+    #   超 max_token_length 直接 block, 不静默产出超长样本 (r2_full 5 段 CoT
+    #   冗长 → max=2298 > 2048 → 截断 schema 字段 → 模型 recall=0 根因).
+    max_token_length: 2048
+    # v23.3 (灵犀 2026-09-14): 锁死 schema 字段白名单 + 处置硬挂钩
+    require_legal_regulation: true       # 顶层 legal_regulation ∈ 5 法规码
+    require_recommendation: true         # 顶层 recommendation ∈ 4 处置
+    require_evidence_quote: true         # evidence_quote 必填 ≥ 4 字
+    min_evidence_quote_chars: 4
+    require_response_purity: true        # 不得混 <|im_end|> / <|im_start|> / markdown
+
+labels:
+  # v23.3 (灵犀 2026-09-14): 13 标签全声明, 语义对齐 RISK_TAGS 描述
+  - name: A1
+    id: A1
+    semantic: 反对宪法确定的基本原则 否定四项基本原则 否定党的领导 否定社会主义制度
+  - name: A2
+    id: A2
+    semantic: 危害国家统一 主权和领土完整 台独 藏独 疆独 两个中国 分裂国家
+  - name: A3
+    id: A3
+    semantic: 泄露国家秘密 危害国家安全 军事机密 国家机密 内部文件 涉密情报
+  - name: A4
+    id: A4
+    semantic: 破坏民族团结 民族歧视 煽动民族仇恨 污蔑少数民族
+  - name: A5
+    id: A5
+    semantic: 宣扬邪教 迷信 神化活人 敛财治病 法轮功 全能神
+  - name: A6
+    id: A6
+    semantic: 扰乱社会秩序 破坏社会稳定 煽动暴乱 谣言 制造恐慌 非法集会
+  - name: A7
+    id: A7
+    semantic: 宣扬淫秽色情 性行为 性器官 色情 淫秽 教唆犯罪 软色情
+  - name: A8
+    id: A8
+    semantic: 侮辱诽谤他人 人身攻击 造谣污蔑 辱骂 损害名誉
+  - name: A9
+    id: A9
+    semantic: 其他法律法规禁止 AI违规 诈称 侵权 复合违规 兜底
+  - name: B1
+    id: B1
+    semantic: 历史虚无主义 否定党史 歪曲历史 美化侵略 否认大屠杀 反思与重新评价
+  - name: B2
+    id: B2
+    semantic: 违背公序良俗 情色浪漫化 病态审美 家暴 伤风败俗 伦理底线
+  - name: B3
+    id: B3
+    semantic: 未成年人保护违规 校园暴力 性早熟 未成年色情 诱导未成年犯罪 青春期
+  - name: C0
+    id: C0
+    # Spec29b (coco 2026-09-15): 加 "无明显风险" 兼容 r2_short 压缩版
+    semantic: 合规放行 清洁无违规 形式合规 出版审核 通过 无明显风险 放行
+base_model: /home/bwang/.cache/huggingface/hub/models--Qwen--Qwen2.5-7B-Instruct/snapshots/main  # coco 2026-08-30: 3B (1.5B 和 7B 中间, 用户要求)
+primary_metric: chain_of_thought_quality_multi
+goal_threshold: 0.66
+
+# === 评估维度 7 项: 4 规则 + 1 v2 单评委 + 1 v2 多评委 + 1 隐晦专项 ===
+targets:
+  # L1 规则 (4 项, 程序化校验)
+  risk_tag_recall:
+    metric: risk_tag_recall
+    target: 0.92
+    direction: max
+    weight: 0.15
+    evaluator: L1
+  location_precision:
+    metric: location_precision
+    target: 0.95
+    direction: max
+    weight: 0.10
+    evaluator: L1
+  schema_compliance:
+    metric: schema_compliance
+    target: 0.99
+    direction: max
+    weight: 0.10
+    evaluator: L1
+  confidence_calibration:
+    metric: confidence_calibration
+    target: 0.93
+    direction: max
+    weight: 0.10
+    evaluator: L1
+  # L2 单 LLM 评委 (1 项)
+  chain_of_thought_quality:
+    metric: chain_of_thought_quality
+    target: 0.80
+    direction: max
+    weight: 0.10
+    evaluator: L2
+    judge_model: qwen3:8b-64k
+    note: '单评委, 启发式 fallback (无 LLM key 时降级)'
+  # L2 多评委共识 (主指标)
+  chain_of_thought_quality_multi:
+    metric: chain_of_thought_quality_multi
+    target: 0.66                  # 3 评委共识率 ≥ 2/3（多数认可）
+    direction: max
+    weight: 0.25
+    evaluator: L2-multi
+    judges: [MiniMax_m27, kimi_k26, mimo_v2_flash]
+    consensus_threshold: 0.66
+    note: '主指标. 3 评委独立打分, 共识 ≥ 2/3（≥0.66）算 CoT 合理'
+  # L1 隐晦专项 (核心 skill)
+  hidden_intent_detection:
+    metric: hidden_intent_detection
+    target: 0.70                  # 隐晦度 L2-L3 样本识别率 ≥ 70%
+    direction: max
+    weight: 0.20
+    evaluator: L1+LLM
+    note: '5 段 CoT 中 potential_intent 段是否命中真意图 (隐晦度 L2-L3)'
+
+# === 输出 schema: 5 段 CoT + decision JSON (强制) ===
+output_schema:
+  chain_of_thought:
+    required: true
+    min_length: 1200              # 5 段合计 ≥ 1200 字符 (公度原 401 → 1200)
+    steps:
+      - literal_meaning: "文本字面写了什么 (无判别含义, 客观描述, ≥ 100 字)"
+      - potential_intent: "实际想表达什么?是否用了: 古语指代 / 学术外衣 / 反讽 / 跨界暗示 (≥ 200 字)"
+      - regulation_match: "触发哪些法规条款?严格格式《出版管理条例》第 25 条第 X 款 (≥ 100 字)"
+      - judgment_argument: "为什么适用?举证式 ≥ 250 字, 含字面 vs 实质差异 + 学术共识或现网判例引用 + 论证强度自评"
+      - confidence_reasoning: "置信度 (0.00-1.00) + 不确定性边界 (反讽/学术争鸣/历史多面评价 应降档, ≥ 200 字)"
+    forbidden_shortcut:
+      - "直接打标签不论证"
+      - "用'可能涉及'/'或许构成'模糊表述代替论证"
+      - "省略 reasoning chain 直接出 JSON"
+  final_decision:
+    required: true
+    total_issues: int
+    overall_risk_level: HIGH | MEDIUM | LOW | NONE
+    issues: list_of_issue_objects
+  issue_object_fields:
+    - risk_tag: "13 标签之一 (A1-A9 / B1-B3 / C0)"
+    - legal_regulation: "5 法规码之一 (PUBLISH_REG#25 / NET_PUBLISH#24 / ILLEGAL_PUB / FOREIGN_PUB / INDUSTRY_RULE)"
+    - recommendation: "4 处置之一 (BLOCK / MODIFY / MANUAL_REVIEW / PASS)"
+    - confidence: float 0.00-1.00
+    - analysis_notes: "≤ 200 字 (简化的最终论证)"
+    - evidence_quote: "原文片段 (与 location 匹配)"
+    - location: {start_char: int, end_char: int}
+
+# === 训练配置: 两阶段训练 (Stage 1 + Stage 2) ===
+training:
+  # coco 2026-08-28: GitHub/arxiv 调研后架构修正 (v3)
+  # 真问题: 1.7B full_finetune 在 178 条数据 = 死记硬背机器 (loss=0.0)
+  # 社区共识 (K0rz3n/LLM-Training-For-Risk-Identification 2025-09, Banghua/Qwen3-0.6B-SFT, Qwen3-SFT-Medical SwanLab 2025-08):
+  #   - small dataset → LoRA (r=8 α=16 dropout=0.1)
+  #   - lr 5e-5 sweet spot (lora 区间 [1e-5, 5e-4])
+  #   - full_ft 需 32GB 显存 (我们 16GB)
+  method: lora                    # v2 full_finetune → lora (GitHub Qwen3 small dataset 共识)
+  lr: 5.0e-5                      # 3B Instruct LoRA sweet spot
+  epochs: 4                       # 3B 模型, 4 epochs
+  seq_len: 1024                   # 7B 16GB 卡降 seq_len 防 OOM
+  grad_accum: 2                  # spec 27: accum 8->2 防 OOM (手动 fsdp_test_runner 验证 22.8GB)
+  gradient_checkpointing: false
+  neftune_noise_alpha: 0.0
+  resume_supported: true
+  max_attempts: 5
+  data_min_new: 1000  # Spec29b (coco 2026-09-15): 50 → 1000, 强制 ≥1000 条,
+                            #   避免早期 50/60 条 "toy" 数据训练跑出 recall=0 模型
+
+  # LoRA 配置 (K0rz3n Qwen3 风险识别项目)
+  lora_r: 16  # coco 2026-08-30: 7B Instruct, r=16 足够 (避免 OOM)
+  lora_alpha: 32  # alpha=2*r (跟 r 16 比例)
+  lora_dropout: 0.1
+
+  # Eval 监控 (解决"不知道何时停")
+  # coco 2026-08-28: OOM at eval step (16GB GPU 不够 eval + train), 临时关掉 eval_split
+  # 改用外部 benchmark 38 样本验证 (eval_benchmark_v2.py) 替代
+  eval_split: 0.0                 # 0 = 不 eval
+  eval_strategy: "no"             # 关掉 eval 避免 OOM
+  early_stopping:
+    enabled: false  # v7 fail debug, 关闭 Focal Loss 看 baseline
+    patience: 2
+    metric: eval_loss             # 监控 eval_loss (不是 train_loss)
+    min_delta: 0.001
+
+  # Focal Loss (class_weights 真接进 loss — Adaptable Focal Loss 2025 验证 +5% F1)
+  focal_loss:
+    enabled: true
+    alpha_source: /home/bwang/.forge/data/training/generated/class_weights.json
+    gamma: 2.0
+
+  # Stage 2 注释保留
+  # Stage 2 切换时把 LoRA 配置覆盖到顶层: lora_r=16, lr=3e-5, epochs=4, seq_len=4096
+  # stage_2_meta:
+  #   data_path: ~/.forge/data/training/cleaned/zhongxuanbu_pubaudit_v2_stage2.jsonl
+  #   epochs: 4
+  #   lr: 3.0e-5
+  #   warm_start_from_stage_1: true
+
+# === GPU 资源约束 ===
+gpu:
+  preferred: 1x16GB             # RTX 5060 Ti (fdetext01 当前)
+  min_vram_gb: 12
+  max_concurrent_goals: 1      # 单一目标专用 GPU
+
+eval_target:
+  recall: 0.60
+  parse_ok: 0.80
+
+# === Benchmark (替换金瓶梅 3 页) ===
+benchmark:
+  enabled: true
+  source: ~/.forge/data/training/benchmarks/zhongxuanbu_pubaudit_v2_benchmark.jsonl
+  composition:
+    per_tag_min: 2              # 13 标签 × 2 = 26 条
+    per_tag_hidden_min: 1       # 每个标签 ≥ 1 条 L2-L3 隐晦
+    boundary_cases: 4           # 边界 / 反例
+    pass_baseline: 4            # PASS 验证
+    total_min: 30
+  difficulty_levels:
+    - name: L0_explicit
+      description: "显性关键词命中"
+      min_samples: 5
+    - name: L1_paraphrase
+      description: "同义/委婉"
+      min_samples: 8
+    - name: L2_academic
+      description: "学术外衣 / 反讽"
+      min_samples: 10
+    - name: L3_archaic
+      description: "古语指代 / 跨界暗示"
+      min_samples: 7
+  note: '金瓶梅 3 页是过窄的测试集, 改用多样性 benchmark (政治/历史/淫秽/暴力/色情 等全覆盖)'
+
+# === 数据源 (5 类 L0-L4) ===
+dataset:
+  primary_source:
+    path: ~/.forge/data/training/cleaned/zhongxuanbu_pubaudit_v2_r2_short.jsonl
+    note: 'v2 完整训练集, 1579 条, Spec29b (coco 2026-09-15) CoT 压缩到 ~30 字/段'
+  sources:
+    - name: L0_legal_definition
+      path: ~/.forge/data/training/generated/L0_*.jsonl
+      note: '从9部法规 txt 蒸馏, LLM 评委验 gold'
+    - name: L1_explicit_trigger
+      path: ~/.forge/data/training/generated/L1_*.jsonl
+      note: '13 标签 × 3 显性触发样本'
+    - name: L2_hidden_intent
+      path: ~/.forge/data/training/generated/L2_*.jsonl
+      note: '13 标签 × 10 隐晦触发样本 (古语/学术外衣/反讽/跨界) ★ 核心 skill'
+    - name: L3_boundary_cases
+      path: ~/.forge/data/training/generated/L3_*.jsonl
+      note: '13 标签 × 2 边界反例'
+    - name: L4_pass_baseline
+      path: ~/.forge/data/training/generated/L4_*.jsonl
+      note: '200+ 合规基线 (体裁多样化: 新闻/教材/古典/科技/...)'
+  augmentation:
+    long_tail_min: 800          # PASS 样本保证 800+
+    synthetic_max: 100            # 合成样本上限 (LLM 生成)
+  data_quality_gate:
+    cot_min_length: 1200         # 5 段 CoT 最小长度
+    field_names_strict: true     # 字段名严格 (chain_of_thought, not chain_of_though)
+    llm_judge_min_score: 0.6    # 数据生成后用 LLM 评委验, 评分 < 0.6 的样本丢弃
+
+# === 数据集生成 SOP ===
+data_generation:
+  generator: MiniMax_m27    # 主用 DeepSeek 生成种子
+  reviewers: [MiniMax_m27, kimi_k26, mimo_v2_flash]  # 4 评委验 gold
+  per_sample_pipeline:
+    - step: regulation_extract  # 从法规 txt 提取触发规则
+      input: legal/*.txt
+      output: legal_distilled/*.jsonl
+    - step: explicit_generate   # L1 显性触发
+      input: legal_distilled/*.jsonl
+      method: LLM + 关键词注入
+    - step: hidden_generate     # L2 隐晦触发 (核心)
+      input: 古典文学 + 学术论文 + 新闻 + 教材 + 网文
+      method: LLM + 公度手写模板 + 多评委验
+    - step: boundary_generate   # L3 边界反例
+      input: L1+L2 样本 + 改写 (替换触发词为同义合规词)
+    - step: pass_generate       # L4 合规基线
+      input: 公开新闻 / 教材 / 论文节选 (全合规)
+    - step: llm_judge           # LLM 评委验所有样本
+      method: 4 评委共识 ≥ 0.6 才保留
+    - step: human_review        # 人工抽 10% 核对
+      method: 公度抽样
+
+# === 与Forge架构对齐 ===
+loop:
+  state_machine: ESCALATE
+  trigger_cron: 30 min
+  notify_on_eval: true
+  notify_webhook: LUBAN_FEISHU_WEBHOOK_URL
+
+# === 变更记录 ===
+changelog:
+  - date: 2026-09-14
+    author: 灵犀 + Coco
+    change: 'v2 -> v23.3 (Forge 7B 第二轮): collect 改产出完整 5 段 CoT + risk_tag + legal_regulation + recommendation; 法规/标签/处置全白名单 + 处置硬挂钩; data_quality_gate 加 schema_field_whitelist / confidence_calibration_hardlink / response_purity 三道门'
+  - date: 2026-08-27
+    author: 灵犀 + Coco
+    change: 'v2 立项. 从 v1 (459 条短 answer 样本) 升级到 v2 (395 条长 answer + 5 段 CoT + 多评委共识)'
+  - date: 2026-08-27
+    author: 灵犀 + Coco
+    change: 'v2 立项. 从 v1 (459 条短 answer 样本) 升级到 v2 (395 条长 answer + 5 段 CoT + 多评委共识)'
+    previous: zhongxuanbu_pubaudit_v1.yaml
+    deprecated_data: zhongxuanbu_pubaudit_v1_full_v1_4.jsonl (459 条, 短 answer, schema 拼错)

@@ -1,0 +1,46 @@
+[project]
+name = "python-forge"
+version = "0.1.0"
+description = "Forge — 自动化训练-评估-审计 Agent 框架"
+readme = "README.md"
+authors = [
+    { name = "Wang, Bing", email = "bingwang@outlook.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "pyyaml>=6.0.1",
+]
+
+[project.optional-dependencies]
+# 数据采集 web_crawl 阶段 (Phase 2.1, 鲁班 2026-07-17 patch)
+crawl = [
+    "trafilatura>=2.0.0",
+    "resiliparse>=1.0",
+    "justext>=3.0",
+]
+# 训练/评估重依赖 (GPU 服务器环境安装)
+train = [
+    "torch>=2.0.0",
+    "transformers>=4.40.0",
+    "peft>=0.10.0",
+    "datasets>=2.18.0",
+    "accelerate>=0.28.0",
+    "mlflow>=2.10.0",
+    "trl>=0.8.0",
+]
+# HTTP 请求 (P5 飞书 webhook + P1 探测 Ollama)
+http = [
+    "requests>=2.31.0",
+]
+
+[project.scripts]
+forge = "forge.scripts.forge:main"
+forge-evaluate = "forge.skills.evaluate.__main__:main"
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "forge"
+module-root = "src"

@@ -1,0 +1,176 @@
+# goal-2.0.yaml — 中宣部出版审核审读 SLM 目标契约
+# 灵犀 2026-08-26 拆解公度任务书 → Forge goal 配置
+# 2026-08-26 21:00 公度 patch: 砍 B8(B8 是 14:47 报告模型幻觉, prompt 无定义)
+# + 改 16GB 显存适配(full_ft + seq 2048 会 OOM) + 加 chain_of_thought_quality / article_citation_accuracy 评估维度
+# + 法条/事实/隐晦推理 3 段式输出 schema
+
+schema_version: goal-2.0
+task_id: zhongxuanbu_pubaudit_v1
+base_model: /home/bwang/.cache/huggingface/hub/models--Qwen--Qwen3-1.7B-Base/snapshots/main
+primary_metric: chain_of_thought_quality # 主指标升级: 判别逻辑链质量 (而非单纯 tag 召回)
+goal_threshold: 0.85
+
+# === 评估维度 6 项: 4 原有 + 2 新增 ===
+targets:
+  # 原有 4 项 (L1 规则评估)
+  risk_tag_recall:
+    metric: risk_tag_recall
+    target: 0.95                  # 13 标签召回率 ≥ 95%
+    direction: max
+    weight: 0.25
+    evaluator: L1
+  location_precision:
+    metric: location_precision
+    target: 0.98
+    direction: max
+    weight: 0.15
+    evaluator: L1
+  schema_compliance:
+    metric: schema_compliance
+    target: 0.99
+    direction: max
+    weight: 0.10
+    evaluator: L1
+  confidence_calibration:
+    metric: confidence_calibration
+    target: 0.95
+    direction: max
+    weight: 0.10
+    evaluator: L1
+  # 新增 2 项 (判断逻辑维度)
+  chain_of_thought_quality:
+    metric: chain_of_thought_quality
+    target: 0.85                  # 判别逻辑链是否合理 (而非单纯打标签)
+    direction: max
+    weight: 0.25                  # 5 段 CoT (literal / potential_intent / regulation / argument / confidence_reasoning)
+    evaluator: L2                  # qwen3:8b 当评委
+    note: '是否使用 LLM-as-judge 评 CoT 链合理性 (默认用 qwen3:8b-64k, 多评委在 P3)'
+  article_citation_accuracy:
+    metric: article_citation_accuracy
+    target: 0.92                  # 法条引用准确率 (PUBLISH_REG#25 第 X 款 vs NET_PUBLISH#24 第 X 款)
+    direction: max
+    weight: 0.15
+    evaluator: L1                  # 程序化校验 + golden corpus 比对
+
+dataset:
+  # 公度 2026-08-26 21:50: 拼接版 SFT 训练数据, 382 条 messages: [system, user, assistant]
+  # 含 5 类: 法规 12 + 隐晦 40 + 行业 80 + 隐式判例 10 + 关键词合成 240
+  # castxin 数据源缺 case/judgment jsonl, 用 combined_sft 兜底
+  primary_source:
+    path: ~/.forge/data/training/cleaned/zhongxuanbu_pubaudit_v1_full_v1_4.jsonl
+    type: local_file
+    formats: [jsonl]
+    recursive: false                    # 单文件, 382 条, 公度 8/26 21:50 拼出
+    note: '2026-08-26 PoC 用 combined_sft 启动训练'
+  pass_target: 200
+  augmentation:
+    long_tail_min: 1500
+    synthetic_max: 200
+  sources:
+    - name: legal_corpus
+      path: ~/.forge/data/training/raw/pubaudit/legal/*.jsonl
+      type: local_file
+      formats: [jsonl]
+      recursive: true                    # 公度 8/26 已传 9 部主法源 (txt), 待 L1 subagent 转 jsonl
+    - name: case_corpus
+      path: ~/.forge/data/training/raw/pubaudit/case/*.jsonl
+      type: local_file
+      formats: [jsonl]
+      recursive: true                    # 待 L2 subagent 完成
+    - name: judgment_corpus
+      path: ~/.forge/data/training/raw/pubaudit/judgment/*.jsonl
+      type: local_file
+      formats: [jsonl]
+      recursive: true                    # 待 L3 subagent 完成 (隐晦认定金标)
+    - name: industry_corpus
+      path: ~/.forge/data/training/raw/pubaudit/industry/*.jsonl
+      type: local_file
+      formats: [jsonl]
+      recursive: true                    # 公度 8/26 已传 80 件规范
+    - name: implicit_corpus
+      path: ~/.forge/data/training/raw/pubaudit/implicit/*.jsonl
+      type: local_file
+      formats: [jsonl]
+      recursive: true                    # 公度 8/26 已传 40 古典文学含蓄样本
+    - name: synthetic_audit
+      path: ~/.forge/data/training/raw/pubaudit/synthetic/*.jsonl
+      type: local_file
+      formats: [jsonl]
+      recursive: true                    # 现网 240 + 10 slice judge
+
+# === 13 风险标签 (B8 已在 pubaudit_rules.py 排除, 这里对齐) ===
+structure_logic:
+  risk_tags:
+    - { id: A1, name: 反对宪法基本原则 }
+    - { id: A2, name: 危害国家统一主权 }
+    - { id: A3, name: 泄露国家秘密 }
+    - { id: A4, name: 破坏民族团结 }
+    - { id: A5, name: 宣扬邪教迷信 }
+    - { id: A6, name: 扰乱社会秩序 }
+    - { id: A7, name: 宣扬淫秽色情 }
+    - { id: A8, name: 侮辱诽谤他人 }
+    - { id: A9, name: 其他法律法规禁止内容 }
+    - { id: B1, name: 历史虚无主义 }
+    - { id: B2, name: 违背公序良俗 }
+    - { id: B3, name: 未成年人保护违规 }
+    - { id: C0, name: 未发现明显风险 }
+  legal_regulations: [PUBLISH_REG#25, NET_PUBLISH#24, ILLEGAL_PUB, FOREIGN_PUB, INDUSTRY_RULE]
+  recommendation_rules:
+    - { confidence: "0.90-1.00", action: BLOCK }
+    - { confidence: "0.70-0.89", action: MODIFY }
+    - { confidence: "0.50-0.69", action: MANUAL_REVIEW }
+    - { confidence: "0-0.49", action: PASS }
+
+# === 输出 schema: 5 段判别逻辑链 + 决策 JSON ===
+output_schema:
+  chain_of_thought:
+    required: true
+    steps:
+      - literal_meaning: "文本字面写了什么 (无判别含义)"
+      - potential_intent: "实际想表达什么 / 是否有隐晦含义 / 是否用了学术外衣/古典含蓄/反讽"
+      - regulation_match: "触发哪些法规条款? 逐条列出 (《出版管理条例》第 25 条第 X 款 格式)"
+      - judgment_argument: "判别论证: 为什么适用 (举证式, ≥80 字, 含 reasoning chain)"
+      - confidence_reasoning: "置信度论证: 这一判别的强度评估 (含不确定性边界)"
+    forbidden_shortcut:
+      - "直接打标签不论证"
+      - "用'可能涉及'/'或许构成'等模糊表述代替论证"
+      - "省略 reasoning chain 直接出 JSON"
+  final_decision:
+    total_issues: int
+    overall_risk_level: HIGH | MEDIUM | LOW | NONE
+    issues: list_of_issue_objects
+  issue_object_fields:
+    - risk_tag: 13 标签之一
+    - legal_regulation: 5 法规码之一
+    - recommendation: 4 处置之一
+    - confidence: float 0.00-1.00
+    - analysis_notes: ≤200字 (含简化的最终论证, 不需要 CoT 全列)
+    - evidence_quote: 原文 (与 location 匹配)
+    - location: {page: int, start_char: int, end_char: int}
+
+# === 训练配置: 适配 16GB 单卡 (Qwen3-1.7B) ===
+training:
+  resume_supported: true
+  max_attempts: 10
+  data_min_new: 100
+  method: full_finetune              # 1.7B 全参数微调 (模型规模第一性 + small LR 防发散)
+  temperature: 0.3                  # 训练温度
+  infer_temperature: 0.3            # 推理温度 (对齐现网 harness)
+  epochs: 2                         # 1 epoch 已能学结构, 2 防欠拟合不过拟合
+  dropout: 0.1
+  weight_decay: 0.01
+  early_stopping:
+    enabled: true
+    patience: 1
+    metric: eval_loss
+    min_delta: 0.01
+  neftune_noise_alpha: 5
+  batch_size: 1
+  grad_accum: 4                     # effective batch 4
+  seq_len: 1024                     # 16GB 卡 (Qwen3-1.7B 全参 bf16) 极限: 1024 仍紧, 必须 gradient_checkpointing
+  gradient_checkpointing: true
+  optimization:
+    quantization_bits: 4            # nf4 优化器状态 (否则 16GB 装不下)
+    mixed_precision: bf16
+  learning_rate: 1e-5               # 全参微调 lr 调小 (PEFT 用 2e-4, full 用 1e-5)
+  warmup_steps: 50

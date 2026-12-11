@@ -1,0 +1,49 @@
+# services.yaml — Forge monitored resources registry
+#
+# 此文件列训练生态依赖的外部资源（Ollama 推理服务、文件系统路径等）。
+# 与监兵 services.yaml 不同：监兵监控 HTTP 服务，Forge监控「数据/模型/检查点路径」。
+#
+# 每个条目:
+#   name              - 资源标识
+#   type              - "ollama" | "path" | "network"
+#   endpoint / path   - 探测的目标
+#   health_method     - "http_get" | "path_exists" | "tcp_connect"
+#   critical          - true 表示资源缺失会阻塞训练
+
+resources:
+  - name: "ollama_local"
+    type: "ollama"
+    endpoint: "http://localhost:11434/api/tags"
+    health_method: "http_get"
+    timeout_sec: 5
+    critical: false                  # 没有 Ollama 也能训练，只是没法 deploy
+
+  - name: "checkpoint_dir"
+    type: "path"
+    path: "~/.forge/checkpoints/"
+    health_method: "path_exists"
+    critical: true
+
+  - name: "training_data_dir"
+    type: "path"
+    path: "~/.forge/data/training/"
+    health_method: "path_exists"
+    critical: true
+
+  - name: "experience_db"
+    type: "path"
+    path: "~/.forge/experience.db"
+    health_method: "path_exists"
+    critical: false                  # P0 不创建, P2 才用
+
+# ── Thresholds (shared by goals.yaml + gpu_profiles.yaml consumers) ──
+thresholds:
+  vram_safe_ratio: 1.2              # 推荐配置 VRAM * 1.2 才允许训练 (PRD §3.7)
+  data_min_new: 1000              # Spec29b (coco 2026-09-15): 50 -> 1000, 强制 ≥1000 条 触发训练的最小数据量 (灵犀 2026-08-13: 500→100, 0.5B baseline 180条够)
+  failure_escalate_after: 3         # 连续失败 N 次升级人工 (PRD §3.7)
+  flapping_window: 3                # last_3_states 大小 (PRD C3)
+  flapping_escalate_streak: 4       # 4 次无效调整强制 ESCALATE (PRD C3)
+  # deploy gate 阈值 (gates/deploy.py 读取)
+  deploy:
+    min_score: 0.50                # 部署最低分数 (SFBT 合规率 0.50)
+    max_regression_pct: 0.05       # 相对 baseline 退化 5% 即熔断

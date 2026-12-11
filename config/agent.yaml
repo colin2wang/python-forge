@@ -1,0 +1,53 @@
+agent:
+  name: forge
+  version: 0.4.0-p3+deploy
+  log_level: INFO
+  log_dir: ~/.forge/logs/
+loop:
+  interval_seconds: 1800
+  pre_flight_check: true
+  max_consecutive_failures: 3
+  max_daily_trainings: 5
+  min_cooldown_seconds: 7200
+goal:
+  default_path: ~/.forge/config/goals/zhongxuanbu_pubaudit_v2.yaml
+  multi_goal_queue: false
+ollama:
+  endpoint: http://localhost:11434
+  healthcheck_timeout_sec: 5
+  model_storage: ~/.ollama/models/
+gpu:
+  profiles_path: ~/.forge/config/gpu_profiles.yaml
+  min_free_vram_gb: 8
+  preferred_backend: full_finetune
+training:
+  default_base_model: Qwen2.5-7B-Instruct
+  default_method: full_finetune
+  default_rank: 32
+  default_batch_size: 1
+  default_seq_len: 2048
+  default_epochs: 1
+  default_lr: 2e-5
+  resume_supported: true
+evaluation:
+  l1_after_every_train: true
+  l2_every_n_trains: 1
+  l3_enabled: false
+  _note: 'deploy min_score/max_regression_pct 由 services.yaml: thresholds.deploy.*
+    单一来源; 此处不重复'
+notify:
+  enabled: true
+  webhook_env: FEISHU_FORGE_WEBHOOK
+  daily_summary: true
+  milestone_alerts: true
+  failure_alerts: true
+experience:
+  db_path: ~/.forge/experience.db
+  retention_days: 90
+  min_query_recency_days: 7
+state_machine:
+  state_path: ~/.forge/persistent_state.json
+  health_report_path: ~/.forge/team_health.json
+server:
+  ssh_alias: yingxin-gpu
+  venv: /home/bwang/forge/trainenv/

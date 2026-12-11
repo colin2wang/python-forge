@@ -1,0 +1,54 @@
+# goal-2.0.yaml — 热门短剧作家 SLM 的目标契约（P0 契约冻结示例）
+# 灵犀 2026-08-17：统一 targets dict-of-dict 形态（F1 裁决），
+#   每个 target 强制声明 metric/direction/weight/evaluator，顶层有 primary_metric + goal_threshold。
+
+schema_version: goal-2.0
+task_id: short_drama_0.5b_v1
+base_model: Qwen/Qwen2.5-7B-Instruct
+primary_metric: hook_strength          # 决策主指标（decide 用它判断 done）
+goal_threshold: 0.60                   # 达标线（直接喂 decide，废 or 1.0）
+
+targets:
+  hook_strength:
+    metric: hook_strength
+    target: 0.60
+    direction: max
+    weight: 0.4
+    evaluator: L2                       # LLM 评委评分
+  twist_logic:
+    metric: twist_logic
+    target: 0.60
+    direction: max
+    weight: 0.2
+    evaluator: L2
+  satisfaction_density:
+    metric: satisfaction_density
+    target: 0.50
+    direction: max
+    weight: 0.2
+    evaluator: L1                       # 规则可判定（爽点密度）
+  character_consistency:
+    metric: character_consistency
+    target: 0.70
+    direction: max
+    weight: 0.1
+    evaluator: L3                       # 四方共识
+  dialogue_vividness:
+    metric: dialogue_vividness
+    target: 0.60
+    direction: max
+    weight: 0.1
+    evaluator: L2
+
+dataset:
+  sources:
+    - name: short_drama_raw
+      path: ~/.forge/data/training/raw/短剧*.jsonl
+      type: local_file
+      formats: [jsonl]
+      recursive: false
+
+training:
+  resume_supported: true                # warm-start 支持
+  max_attempts: 10
+  data_min_new: 50

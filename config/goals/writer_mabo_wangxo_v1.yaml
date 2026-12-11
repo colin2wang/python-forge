@@ -1,0 +1,135 @@
+# Forge · Goal 配置 · 马伯庸 + 王小波 双作者 0.5B 全参微调 (user 2026-07-21 拍板)
+# 与 05-作家_马伯庸_王小波_0.5B.yaml 对齐设计目标, 但改为 new runnable goal:
+#   - training_method = full_finetune (0.5B/1B 走全参数, 不上 LoRA — user 拍板)
+#   - sources = local_file + (待用户提供的) web_crawl seed_urls
+#   - 评估: skills/evaluate.py 50 prompts × 6 类 drift/narrative 自动评分
+
+task_id: writer_mabo_wangxo_v1
+created: 2026-07-21
+owner: Coco
+priority: P0
+related_docs:
+  - ../../05-作家_马伯庸_王小波_0.5B.yaml   # 同一任务, 此处是 runtime-friendly 版本
+related_goals:
+  - writer_dual_lit_v1                     # 上一阶段 (Recipe v2/v3 验证)
+
+# ====== 模型配置 ======
+# 选型: Qwen2.5-0.5B-Instruct (16GB VRAM 跑 full_ft 安全, 9GB headroom)
+# 备选: Qwen2.5-1.5B-Instruct — 16GB VRAM 也能 full_ft (grad ckpt 必要)
+base_model: Qwen2.5-0.5B-Instruct
+training_method: full_finetune
+
+full_finetune:
+  precision: bf16
+  gradient_checkpointing: true
+  optimizer: adamw_torch
+  lr: 2.0e-5
+  lr_scheduler_type: cosine
+  warmup_ratio: 0.1
+  weight_decay: 0.01
+  max_grad_norm: 1.0
+
+# ====== 数据配置 ======
+dataset:
+  authors:
+    maboyong:
+      style_tags: [历史考据, 悬疑节奏, 黑色幽默, 市井细节, 冷知识穿插]
+    wangxiaobo:
+      style_tags: [荒诞反讽, 自由主义, 理性思辨, 黑色幽默, 口语化议论]
+  sources:
+    # 1. 本地文件 — 首跑借用 writer_dual_lit 104 docs 作为占位数据
+    #    (用户未提供真作家资料前, 让 5 stage 都有内容过)
+    #    用户后续给真 md 直接覆盖 raw/ 即可
+    - type: local_file
+      name: writer_mabo_wangxo_local
+      path: ~/.forge/data/training/writer_dual_lit
+      formats: [md]
+      recursive: true
+
+    # 2. web_crawl — 豆瓣反爬重灾区, 首跑先关掉确保闭环不被卡
+    #    seed_urls 仍预填好 (douban book/people 公开页), 等首跑过再启用
+    #    真要开: 把 enabled 改 true + 配 FORGE_NO_ISOLATE=1 走 inline 防 subprocess 卡死
+    - type: web_crawl
+      name: writer_mabo_wangxo_web
+      enabled: false
+      seed_urls:
+        - https://www.douban.com/people/maboyong/
+        - https://book.douban.com/author/4508225/
+        - https://www.douban.com/people/R-X-B/
+        - https://book.douban.com/author/1009/
+      allowed_domains:
+        - douban.com
+        - book.douban.com
+      max_pages: 80
+      rate_limit: 1.0
+      timeout: 30
+      max_retries: 3
+
+  format: jsonl
+  fields: [text, author_label, style_tags, source, chunk_id]
+  preprocessing:
+    level: semantic_slice
+    min_slice_chars: 200
+    max_slice_chars: 2048
+    dedup_threshold: 0.85
+    quality_filter:
+      min_chinese_ratio: 0.85
+      max_repetition_ratio: 0.3
+  train_val_split: 0.9
+  target_samples_per_author: 500
+
+# ====== 训练 ======
+training:
+  target_epochs: 3
+  max_attempts: 5
+  data_min_new: 50
+  batch_size: 2
+  seq_len: 1024
+  grad_accum_steps: 4
+  pre_training_actions:
+    - "systemctl stop funasr 2>/dev/null || true"
+    - "nvidia-smi --query-gpu=memory.free --format=csv,noheader | awk '{if($1<10000) exit 1}'"
+
+# ====== 评估 ======
+evaluation:
+  l1_after_every_train: true
+  eval_prompts: 50
+  eval_categories: [narrative, scene, emotion, question, description, dialogue]
+  metric_focus: [drift, narrative_coherence, repetition]
+
+# ====== 部署 ======
+deploy:
+  method: ollama_gguf
+  gguf_quant: q4_k_m
+  modelfile_template: |
+    FROM ./writer_mabo_wangxo_0.5b.Q4_K_M.gguf
+    SYSTEM "你是一个融合了马伯庸历史考据 + 王小波荒诞思辨风格的作家助手。"
+    PARAMETER temperature 0.8
+    PARAMETER top_p 0.9
+
+# ====== 安全 ======
+safety:
+  max_daily_trainings: 3
+  min_cooldown_seconds: 7200
+
+# ====== 评估目标 (sense-only + 训练 pipeline 都要求有 targets 不报错) ======
+targets:
+  writer_similarity_mabo:
+    description: "与马伯庸原作风格相似度 (越接近 1 越像)"
+    target: 0.75
+    target_min: 0.5
+    weight: 0.45
+    metrics_source: "L2-llm-judge + n-gram-overlap"
+  writer_similarity_wangxiao:
+    description: "与王小波原作风格相似度"
+    target: 0.75
+    target_min: 0.5
+    weight: 0.35
+    metrics_source: "L2-llm-judge + n-gram-overlap"
+  chinese_fluency:
+    description: "中文流畅度 (perplexity 越低越好)"
+    target: 30.0
+    target_min: 0.0
+    target_max: 50.0
+    weight: 0.2
+    metrics_source: "perplexity-on-test-set"
