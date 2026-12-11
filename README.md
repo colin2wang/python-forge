@@ -1,5 +1,7 @@
 # Forge
 
+![Python](https://img.shields.io/badge/Python-3.13%2B-3776AB?logo=python&logoColor=white) ![uv](https://img.shields.io/badge/uv-DECF58?logo=astral&logoColor=white)
+
 **Forge** is an autonomous train → evaluate → audit Agent framework for LoRA fine-tuning, designed to run 24×7 on a single GPU machine. It is based on the Google ADK LoopAgent design (without the `google-adk` SDK dependency) and orchestrates a full self-improving loop on a systemd timer:
 
 ```
