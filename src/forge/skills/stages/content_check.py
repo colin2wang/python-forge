@@ -43,6 +43,11 @@ def _ngram_repetition_count(text: str, k: int = REPEAT_NGRAM_K) -> Dict[str, int
 
 
 def run(goal_id: str) -> Dict[str, Any]:
+    """Analyze audited docs for n-gram uniqueness and memorization candidates.
+
+    Writes a JSON report to ~/.forge/data/training/content_check_<goal_id>.json;
+    never modifies the data itself.
+    """
     try:
         in_path = os.path.join(AUDIT_DIR, f"{goal_id}.jsonl")
         out_path = os.path.expanduser(f"~/.forge/data/training/content_check_{goal_id}.json")

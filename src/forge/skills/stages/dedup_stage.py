@@ -38,6 +38,7 @@ _MAX_HASH = np.uint64((1 << 32) - 1)
 
 
 def _init_hash_params(seed: int = 0x5F3759DF):
+    """Generate the MinHash permutation parameters (a, b) from a fixed seed (deterministic)."""
     rng = np.random.RandomState(seed)
     # dtype=np.int64 explicitly: the default int dtype is int32 on Windows, which
     # cannot hold the 2^61-1 high bound; int64 keeps the Linux sequence unchanged
@@ -86,6 +87,7 @@ def _shingle_hashes_vec(text: str, k: int = SHINGLE_K, cap: int = MAX_SHINGLES) 
 
 
 def _fnv1a(s: str) -> int:
+    """64-bit FNV-1a hash of a string, returned as int."""
     h = np.uint64(0xcbf29ce484222325)
     for b in s.encode("utf-8", errors="ignore"):
         h ^= np.uint64(b)
@@ -139,6 +141,7 @@ def _token_shingle_hashes_vec(text: str, k: int = 3, cap: int = MAX_SHINGLES) ->
 
 
 def _exact_jaccard(a: np.ndarray, b: np.ndarray) -> float:
+    """Exact Jaccard similarity between two shingle-hash arrays (0.0 for empty inputs)."""
     if a.size == 0 or b.size == 0:
         return 0.0
     union_size = np.unique(np.concatenate([a, b])).size
@@ -149,6 +152,7 @@ def _exact_jaccard(a: np.ndarray, b: np.ndarray) -> float:
 
 
 def _hash(s: str) -> str:
+    """SHA-256 hex digest of a string (exact-dedup key)."""
     return hashlib.sha256(s.encode("utf-8", errors="ignore")).hexdigest()
 
 
@@ -174,6 +178,12 @@ def _load_existing_hashes(goal_id: str) -> Set[str]:
 
 
 def run(goal_id: str, *, full: bool = False, jaccard_threshold: float = JACCARD_THRESHOLD) -> Dict[str, Any]:
+    """Stage 2 entry: two-pass dedup (exact SHA256, then MinHash+LSH near-dup).
+
+    Reads RAW_DIR/<goal_id>.jsonl, writes DEDUP_DIR/<goal_id>.jsonl.
+    In incremental mode (full=False) already-indexed hashes are loaded but kept,
+    so the deduped output remains the full set.
+    """
     try:
         raw_path = os.path.join(RAW_DIR, f"{goal_id}.jsonl")
         if not os.path.isfile(raw_path):

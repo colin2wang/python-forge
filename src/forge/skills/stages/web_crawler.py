@@ -40,6 +40,7 @@ logger = logging.getLogger("forge.stages.web_crawler")
 # ── Config ─────────────────────────────────────────────
 @dataclass
 class WebCrawlConfig:
+    """Crawl parameters for one web_crawl source (seeds, domain whitelist, rate limit, UA pool)."""
     seed_urls: List[str]
     allowed_domains: Set[str]
     max_pages: int
@@ -53,7 +54,10 @@ class WebCrawlConfig:
 
 # ── Politeness (§B.3) ─────────────────────────────────
 class Politeness:
+    """Per-host robots.txt + rate-limit + UA-rotation policy (§B.3)."""
+
     def __init__(self, cfg: WebCrawlConfig):
+        """Build the policy from the crawl config (robots cache, UA index, lock)."""
         self.cfg = cfg
         self._robots_cache: Dict[str, Optional[urllib.robotparser.RobotFileParser]] = {}
         self._ua_idx = 0
@@ -61,15 +65,18 @@ class Politeness:
         self._last_req_ts = 0.0
 
     def _ua(self) -> str:
+        """Next User-Agent in round-robin rotation."""
         with self._lock:
             ua = self.cfg.ua_pool[self._ua_idx % len(self.cfg.ua_pool)]
             self._ua_idx += 1
             return ua
 
     def _min_interval(self) -> float:
+        """Minimum seconds between requests, derived from the rate limit."""
         return 1.0 / max(self.cfg.rate_limit, 0.01)
 
     def wait(self):
+        """Sleep enough so the next request respects the configured rate limit."""
         with self._lock:
             if self._last_req_ts > 0:
                 elapsed = time.monotonic() - self._last_req_ts
@@ -79,6 +86,7 @@ class Politeness:
             self._last_req_ts = time.monotonic()
 
     def allowed(self, url: str) -> bool:
+        """Domain-whitelist + robots.txt check; caches one robots parser per host."""
         parsed = urllib.parse.urlparse(url)
         host = parsed.hostname or parsed.netloc
         port = parsed.port
@@ -105,6 +113,7 @@ class Politeness:
 # ── §B.1 multi-extractor union ────────────────────────
 # COCO fix: justext has no Chinese stoplist (raises ValueError); use lazy loading + fallback
 def _get_stoplist(lang: str) -> Set[str]:
+    """Return the jusText stoplist for a language; empty set for unsupported languages (e.g. CJK)."""
     try:
         return justext.get_stoplist(lang)
     except (ValueError, KeyError):
@@ -193,7 +202,10 @@ def _fetch(url: str, cfg: WebCrawlConfig, politeness: Politeness) -> Optional[st
 
 # ── §B.4 SQLite checkpoint resume ────────────────────
 class Checkpoint:
+    """SQLite-backed crawl resume log keyed by (source_name, url) with content hash."""
+
     def __init__(self, db_path: str, source_name: str):
+        """Open/create the checkpoint DB and set the source namespace."""
         os.makedirs(os.path.dirname(db_path), exist_ok=True)
         self.con = sqlite3.connect(db_path, timeout=30)
         # COCO risk mitigation #3: WAL mode reduces lock contention
@@ -206,6 +218,7 @@ class Checkpoint:
         self.source_name = source_name
 
     def seen(self, url: str, content_hash: str) -> bool:
+        """True when the URL was crawled OK before with the identical content hash."""
         row = self.con.execute(
             "SELECT content_hash, status FROM crawled WHERE source_name=? AND url=?",
             (self.source_name, url)).fetchone()
@@ -216,6 +229,7 @@ class Checkpoint:
 
     def mark(self, url: str, status: str, content_hash: str = "",
              error: str = "") -> None:
+        """Upsert the crawl result row for the URL and commit."""
         self.con.execute(
             "INSERT OR REPLACE INTO crawled VALUES (?,?,?,?,?,?)",
             (self.source_name, url, status, content_hash,
@@ -223,6 +237,7 @@ class Checkpoint:
         self.con.commit()
 
     def close(self):
+        """Close the SQLite connection, swallowing errors during teardown."""
         try:
             self.con.close()
         except Exception:
@@ -231,13 +246,17 @@ class Checkpoint:
 
 # ── WebCrawler main class ─────────────────────────────
 class WebCrawler:
+    """BFS crawler over the seed URLs: fetch, extract, dedup, and checkpoint."""
+
     def __init__(self, cfg: WebCrawlConfig, *, logger_=None):
+        """Assemble the crawler from its config, politeness policy, and checkpoint store."""
         self.cfg = cfg
         self.log = logger_ or logger
         self.politeness = Politeness(cfg)
         self.ckpt = Checkpoint(cfg.checkpoint_db, cfg.source_name)
 
     def crawl(self) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+        """Run the crawl loop; return (docs, errors) with per-URL error records."""
         docs: List[Dict[str, Any]] = []
         errors: List[Dict[str, Any]] = []
         frontier: List[str] = list(self.cfg.seed_urls)

@@ -144,6 +144,7 @@ def _strip_json_fragments(text: str) -> str:
 
 
 def _chinese_char_ratio(text: str) -> float:
+    """Ratio of CJK characters after stripping top-level JSON fragments."""
     # JSON-aware: pubaudit-style responses are JSON strings; strip them before computing the Chinese ratio
     stripped = _strip_json_fragments(text)
     if not stripped:
@@ -153,6 +154,7 @@ def _chinese_char_ratio(text: str) -> float:
 
 
 def _special_char_ratio(text: str) -> float:
+    """Ratio of special/non-word characters (excluding common CJK punctuation)."""
     if not text:
         return 0.0
     return len(_SPECIAL_RE.findall(text)) / max(len(text), 1)
@@ -170,6 +172,7 @@ def _repetition_rate(text: str, k: int = 3) -> float:
 
 
 def _avg_sentence_len(text: str) -> float:
+    """Average sentence length in chars (split by CJK/Latin sentence enders)."""
     sents = [s.strip() for s in _SENT_SPLIT_RE.split(text) if s.strip()]
     if not sents:
         return 0.0
@@ -177,6 +180,7 @@ def _avg_sentence_len(text: str) -> float:
 
 
 def _unique_token_ratio(text: str) -> float:
+    """Unique-token ratio (words + individual CJK chars); 0.0 for empty text."""
     tokens = re.findall(r"\w+|[\u4e00-\u9fff]", text)
     if not tokens:
         return 0.0
@@ -254,6 +258,12 @@ def _quality_band(score: float) -> str:
 
 
 def run(goal_id: str) -> Dict[str, Any]:
+    """Stage 3 entry: quality audit with L1 heuristics + optional L2/L3.
+
+    Reads DEDUP_DIR/<goal_id>.jsonl, writes AUDIT_DIR/<goal_id>.jsonl
+    plus a .rejected.jsonl side file. Attaches quality_score/quality_band
+    (and l2_/l3_ markers) per doc.
+    """
     try:
         in_path = os.path.join(DEDUP_DIR, f"{goal_id}.jsonl")
         if not os.path.isfile(in_path):

@@ -524,7 +524,8 @@ def _launch_systemd_subprocess(
 
     if n_gpu <= 1:
         # Single-card (n_gpu==1) or no GPU (n_gpu==0): don't use torchrun, direct single-card run.
-        # Avoid distributed/NCCL init ~1GB VRAM overhead叠加 7B 4bit load FP16 peak causing 16GB card OOM (Spec 14 lesson).
+        # Avoid distributed/NCCL init ~1GB VRAM overhead stacking with the 7B 4bit
+        # load FP16 peak, causing OOM on a 16GB card (Spec 14 lesson).
         cmd = [_py, "-m", "skills._train_entry"]
     else:
         cmd = [
@@ -700,6 +701,7 @@ def _do_real_training(payload: Dict[str, Any]) -> None:
     # base_model resolve: convert HF repo name (e.g. Qwen/Qwen2.5-0.5B-Instruct) to local snapshot path
     # (avoid HF hub network resolve hanging 5min+ on timeout)
     def _resolve_local_path(repo_or_path: str) -> str:
+        """Resolve an HF repo id to a local hub snapshot path; return the input when already local."""
         if os.path.isdir(repo_or_path):
             return repo_or_path
         # Convert "Org/Model" to "models--Org--Model" to find cache

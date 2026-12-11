@@ -626,7 +626,7 @@ def plan_training(status: Dict[str, Any],
 def _plan_training_impl(status: Dict[str, Any],
                         goal: Dict[str, Any],
                         diagnosis: Optional[Dict[str, Any]],
-                        experience: Optional[List[Dict[str, Any]]) -> Dict[str, Any]:
+                        experience: Optional[List[Dict[str, Any]]]) -> Dict[str, Any]:
     """Actual implementation of plan_training (wrapped by top-level try/except)."""
 
     warnings: List[str] = []
@@ -1042,6 +1042,7 @@ if __name__ == "__main__":  # pragma: no cover
 
 # ── plan_collection smoke test ──
 def _test_plan_collection():
+    """Smoke test: plan_collection on a temp goal yaml with data unavailable."""
     import os
     # Write a temp goal yaml
     tmp_yaml = "/tmp/_plan_collection_test.yaml"

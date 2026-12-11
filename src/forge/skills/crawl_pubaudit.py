@@ -87,7 +87,7 @@ def main():
     with open(OUT, 'w', encoding='utf-8') as f:
         for row in rows:
             f.write(json.dumps(row, ensure_ascii=False) + '\n')
-    print(f'Collected {len(rows} entries -> {OUT}')
+    print(f'Collected {len(rows)} entries -> {OUT}')
 
 
 if __name__ == '__main__':

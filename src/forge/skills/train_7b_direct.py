@@ -160,6 +160,7 @@ def to_text(rec):
 
 # stage 1/2 use independent data, avoid dual LoRA data pollution
 def _build_texts(records, max_len=60):
+    """Flatten records to single-line texts, dropping ones shorter than max_len."""
     out = []
     for d in records:
         t = to_text(d)
@@ -181,6 +182,7 @@ if LOG_TAG == '0.5B_SMOKE':
 
 import random
 def _shuffled_ds(texts, seed=42):
+    """Shuffle texts with a fixed seed and wrap them in a HF Dataset."""
     random.seed(seed)
     _shuffled = list(texts)
     random.shuffle(_shuffled)

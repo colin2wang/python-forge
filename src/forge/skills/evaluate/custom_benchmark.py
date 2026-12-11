@@ -39,6 +39,7 @@ def _extract_pubaudit_json(text: str):
 
     # --- Strategy 2: clean common JSON errors (full-width commas / comments / trailing commas / single quotes) ---
     def _clean_json(candidate: str) -> str:
+        """Normalize common LLM JSON typos (full-width punctuation, comments, trailing commas)."""
         c = candidate
         c = c.replace("，", ",").replace("；", ";")
         c = re.sub(r"//[^\n]*", "", c)
@@ -47,6 +48,7 @@ def _extract_pubaudit_json(text: str):
         return c.strip()
 
     def _try_parse(candidate: str):
+        """Try parsing raw then cleaned JSON; return the object or None."""
         cleaned = _clean_json(candidate)
         for trial in (candidate, cleaned):
             try:

@@ -1,14 +1,15 @@
-"""slm_trainer.py — SLM 训练计划生成器（骨架）
+"""slm_trainer.py — SLM training plan generator (skeleton)
 
 Source knowledge:
     /home/bwang/vaults/ruscli/Forge/03-模型训练/2026-09-16-SLM训练认知框架-参数×目标判断矩阵.md
 
-Skeleton v0.1.0 — 仅产出骨架：imports / 常量 / dataclass / function signatures / docstring。
-具体业务实现留给后续 round。Phase 3 计划用 MiniMax-M2.7 按函数粒度逐个补实现。
+Skeleton v0.1.0 — emits skeleton only: imports / constants / dataclasses / function
+signatures / docstrings. Concrete business implementations are left to later rounds.
+Phase 3 plans to fill them in function by function with MiniMax-M2.7.
 
-输入: stdin JSON 或 argparse (model_spec, training_goal, data_size, data_quality,
+Input: stdin JSON or argparse (model_spec, training_goal, data_size, data_quality,
      vram_budget_gb, framework_pref, epochs_override)
-输出: plan_dict (stdout JSON, indent=2)
+Output: plan_dict (stdout JSON, indent=2)
 """
 
 import argparse
@@ -22,11 +23,11 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 # ---------------------------------------------------------------------------
-# 常量：判断矩阵（来源 spec.json + vault 笔记 §2/§3/§4）
+# Constants: decision matrices (source: spec.json + vault notes §2/§3/§4)
 # ---------------------------------------------------------------------------
 
-# 模型参数档位 → LoRA 超参 + 显存估算（§2 表）
-# 注意: spec 已对齐 — 用 PARAMS_TABLE 收纳 lora_r/lora_alpha/lora_dropout/
+# Model parameter tier -> LoRA hyperparams + VRAM estimate (§2 table)
+# Note: spec is aligned — PARAMS_TABLE consolidates lora_r/lora_alpha/lora_dropout/
 #       target_modules/lora_lr/full_ft_lr/vram_lora_gb/vram_qlora_gb
 PARAMS_TABLE: Dict[str, Dict[str, Any]] = {
     "0.5B": {
@@ -77,7 +78,7 @@ PARAMS_TABLE: Dict[str, Dict[str, Any]] = {
     },
 }
 
-# 训练目标 → 默认 epochs（spec by_goal 表）
+# Training goal -> default epochs (spec by_goal table)
 TRAINING_GOAL_EPOCHS: Dict[str, int] = {
     "instruction_tuning": 3,
     "chat_sft": 3,
@@ -86,8 +87,8 @@ TRAINING_GOAL_EPOCHS: Dict[str, int] = {
     "continual_learning": 2,
 }
 
-# VRAM 预算 → 框架自动选择（spec by_vram_budget_gb.auto_selection）
-# 区间用左闭右开 [low, high)
+# VRAM budget -> automatic framework selection (spec by_vram_budget_gb.auto_selection)
+# Intervals are left-closed right-open [low, high)
 FRAMEWORK_AUTO: List[Dict[str, Any]] = [
     {"range": [0, 8],  "framework": "unsloth",      "bits": 4,  "use_qlora": True},
     {"range": [8, 12], "framework": "unsloth",      "bits": 4,  "use_qlora": True},
@@ -96,7 +97,7 @@ FRAMEWORK_AUTO: List[Dict[str, Any]] = [
     {"range": [40, 80],"framework": "axolotl",      "bits": 16, "use_qlora": False},
 ]
 
-# 数据规模 → epochs 区间（spec by_data_size）
+# Data size -> epochs range (spec by_data_size)
 DATA_SIZE_EPOCHS: Dict[str, Dict[str, Any]] = {
     "lt_1k":        {"epochs_min": 5, "epochs_max": 10, "train_val_split": 0.10},
     "1k_to_10k":    {"epochs_min": 3, "epochs_max": 5,  "train_val_split": 0.10},
@@ -104,14 +105,14 @@ DATA_SIZE_EPOCHS: Dict[str, Dict[str, Any]] = {
     "gt_100k":      {"epochs_min": 1, "epochs_max": 2,  "train_val_split": 0.02},
 }
 
-# 数据质量 → 过滤严格度（spec by_data_quality）
+# Data quality -> filter strictness (spec by_data_quality)
 DATA_QUALITY_RULES: Dict[str, Dict[str, Any]] = {
     "low":    {"quality_filter": "loose",     "extra_preprocessing": ["deduplicate_aggressive", "language_id_filter", "toxicity_filter"]},
     "medium": {"quality_filter": "moderate",  "extra_preprocessing": ["deduplicate", "length_filter"]},
     "high":   {"quality_filter": "strict",    "extra_preprocessing": ["length_filter", "manual_review_sample"]},
 }
 
-# 架构 → chat_template + framework 偏好（spec by_arch）
+# Architecture -> chat_template + framework preference (spec by_arch)
 ARCH_RULES: Dict[str, Dict[str, str]] = {
     "qwen2":  {"chat_template": "chatml", "framework_bias": "ms-swift"},
     "llama3": {"chat_template": "llama3", "framework_bias": "llamafactory"},
@@ -119,7 +120,7 @@ ARCH_RULES: Dict[str, Dict[str, str]] = {
     "gemma":  {"chat_template": "gemma",  "framework_bias": "llamafactory"},
 }
 
-# 训练目标 → 评测基准推荐（vault §6.1）
+# Training goal -> benchmark recommendations (vault §6.1)
 GOAL_BENCHMARKS: Dict[str, List[str]] = {
     "instruction_tuning":    ["mmlu", "ifeval"],
     "chat_sft":              ["mt_bench", "ifeval"],
@@ -128,7 +129,7 @@ GOAL_BENCHMARKS: Dict[str, List[str]] = {
     "continual_learning":    ["mmlu", "hellaswag"],
 }
 
-# 训练目标 → 阶段 + loss + alignment_method
+# Training goal -> stage + loss + alignment_method
 GOAL_STAGE: Dict[str, Dict[str, Any]] = {
     "instruction_tuning":   {"stage": "SFT",         "loss": "next_token_ce_on_response", "alignment_method": None},
     "chat_sft":             {"stage": "SFT",         "loss": "next_token_ce_on_response", "alignment_method": "optional_DPO_after_SFT"},
@@ -137,7 +138,8 @@ GOAL_STAGE: Dict[str, Dict[str, Any]] = {
     "continual_learning":   {"stage": "SFT_or_GRPO", "loss": "next_token_ce",            "alignment_method": "GRPO_preferred_less_forgetting"},
 }
 
-# 风险模板（spec risk_templates，骨架用静态常量保存，实现里做 trigger 匹配）
+# Risk templates (spec risk_templates; static constants in the skeleton,
+# trigger matching happens in the implementation)
 RISK_TEMPLATES: List[Dict[str, str]] = [
     {"trigger": "data_size < 1000",                                                                          "risk": "数据极少，LoRA 大 rank 易过拟合",                 "mitigation": "降 lora_r 到 8，启用 lora_dropout=0.1，加 early stopping"},
     {"trigger": "training_goal == 'task_specific' AND data_size < 5000",                                    "risk": "灾难性遗忘风险（10-40% 通用能力下降）",            "mitigation": "混 10-30% 旧任务数据（replay_ratio），降 LR 到 5e-5，epoch 限制 2"},
@@ -150,18 +152,18 @@ RISK_TEMPLATES: List[Dict[str, str]] = [
 ]
 
 # ---------------------------------------------------------------------------
-# Dataclass: 输入
+# Dataclass: input
 # ---------------------------------------------------------------------------
 
 @dataclass
 class ModelSpec:
-    """模型规格 — model_spec 输入模型。
+    """Model spec — the model_spec input model.
 
     fields:
-        params: 参数量档位 ∈ {"0.5B", "1.5B", "3B", "7B"}
-        arch:   架构     ∈ {"qwen2", "llama3", "phi", "gemma"}
-        base_path:       base 模型本地/HF 路径
-        tokenizer_path:  tokenizer 路径（通常与 base_path 同目录）
+        params: parameter tier ∈ {"0.5B", "1.5B", "3B", "7B"}
+        arch:   architecture ∈ {"qwen2", "llama3", "phi", "gemma"}
+        base_path:       local/HF path to the base model
+        tokenizer_path:  tokenizer path (usually the same dir as base_path)
     """
     params: str
     arch: str
@@ -170,16 +172,16 @@ class ModelSpec:
 
 @dataclass
 class TrainRequest:
-    """完整训练请求 — 顶层入参。
+    """Full training request — top-level input.
 
     fields:
-        model_spec:        ModelSpec 实例
-        training_goal:     训练目标枚举
-        data_size:         样本数
-        data_quality:      数据质量 low/medium/high
-        vram_budget_gb:    显存预算
-        framework_pref:    框架偏好（含 "auto"）
-        epochs_override:   显式 epochs 覆盖（None → 自动）
+        model_spec:        ModelSpec instance
+        training_goal:     training goal enum
+        data_size:         number of samples
+        data_quality:      data quality low/medium/high
+        vram_budget_gb:    VRAM budget
+        framework_pref:    framework preference (includes "auto")
+        epochs_override:   explicit epochs override (None -> automatic)
     """
     model_spec: ModelSpec
     training_goal: str
@@ -190,12 +192,12 @@ class TrainRequest:
     epochs_override: Optional[int] = None
 
 # ---------------------------------------------------------------------------
-# Dataclass: 输出（plan_dict 顶层字段）
+# Dataclass: output (plan_dict top-level fields)
 # ---------------------------------------------------------------------------
 
 @dataclass
 class ModelConfig:
-    """LoRA 配置块（plan_dict.model_config）。
+    """LoRA config block (plan_dict.model_config).
 
     fields:
         lora_r, lora_alpha, lora_dropout, target_modules, bits, use_qlora
@@ -209,7 +211,7 @@ class ModelConfig:
 
 @dataclass
 class TrainingBlock:
-    """训练超参块（plan_dict.training）。
+    """Training hyperparameter block (plan_dict.training).
 
     fields:
         learning_rate, batch_size, grad_accum, epochs, warmup_ratio,
@@ -228,7 +230,7 @@ class TrainingBlock:
 
 @dataclass
 class DataBlock:
-    """数据工程块（plan_dict.data）。
+    """Data engineering block (plan_dict.data).
 
     fields:
         preprocessing, quality_filter, dedup_method, train_val_split,
@@ -243,7 +245,7 @@ class DataBlock:
 
 @dataclass
 class FrameworkBlock:
-    """训练框架块（plan_dict.framework）。
+    """Training framework block (plan_dict.framework).
 
     fields:
         name, version, deps, trainer_class
@@ -255,7 +257,7 @@ class FrameworkBlock:
 
 @dataclass
 class HardwareBlock:
-    """硬件块（plan_dict.hardware）。
+    """Hardware block (plan_dict.hardware).
 
     fields:
         vram_required_gb, recommended_gpu, supports_current_gpu,
@@ -268,7 +270,7 @@ class HardwareBlock:
 
 @dataclass
 class EvaluationBlock:
-    """评测块（plan_dict.evaluation）。
+    """Evaluation block (plan_dict.evaluation).
 
     fields:
         benchmarks, fewshot, custom_eval, eval_command_template
@@ -280,7 +282,7 @@ class EvaluationBlock:
 
 @dataclass
 class DeploymentBlock:
-    """部署块（plan_dict.deployment）。
+    """Deployment block (plan_dict.deployment).
 
     fields:
         merge_lora, quantize, target_engine, chat_template_check
@@ -292,13 +294,13 @@ class DeploymentBlock:
 
 @dataclass
 class RiskItem:
-    """单条风险（plan_dict.risks[*]）。"""
+    """Single risk item (plan_dict.risks[*])."""
     risk: str
     mitigation: str
 
 @dataclass
 class PlanDict:
-    """完整训练计划（plan_dict）。
+    """Full training plan (plan_dict).
 
     fields:
         plan_id, model_config, training, data, framework, hardware,
@@ -316,15 +318,16 @@ class PlanDict:
     estimated_runtime_hours: float = 0.0
 
 # ---------------------------------------------------------------------------
-# 验证
+# Validation
 # ---------------------------------------------------------------------------
 
 def validate_request(req: TrainRequest) -> None:
-    """校验入参合法性。
+    """Validate the request.
 
-    越界 / 不在枚举 → 抛 ValueError。文件存在性校验抛 FileNotFoundError。
+    Out-of-range / not-in-enum -> raises ValueError. File existence checks raise
+    FileNotFoundError.
 
-    rules（按 spec.error_handling.validation_rules）:
+    rules (per spec.error_handling.validation_rules):
         - model_spec.params ∈ {"0.5B","1.5B","3B","7B"}
         - training_goal    ∈ {"instruction_tuning", "chat_sft", "task_specific",
                               "preference_alignment", "continual_learning"}
@@ -333,8 +336,8 @@ def validate_request(req: TrainRequest) -> None:
         - epochs_override  in [1, 50] if not None
         - data_quality     ∈ {"low", "medium", "high"}
         - model_spec.arch  ∈ {"qwen2", "llama3", "phi", "gemma"}
-        - model_spec.base_path / tokenizer_path 为本地路径时必须存在；
-          非路径形态（如 qwen3-8b-v10）按可规划模型标识处理
+        - model_spec.base_path / tokenizer_path, when local paths, must exist;
+          non-path shapes (e.g. qwen3-8b-v10) are treated as plannable model ids
     """
     if req.model_spec.params not in PARAMS_TABLE:
         raise ValueError(f"params must be one of {list(PARAMS_TABLE)}, got {req.model_spec.params!r}")
@@ -352,6 +355,7 @@ def validate_request(req: TrainRequest) -> None:
         raise ValueError(f"epochs_override must be in [1, 50], got {req.epochs_override}")
     import os
     def _is_local_path(value: str) -> bool:
+        """True when the value looks like a local filesystem path (abs or ./ /)."""
         return os.path.isabs(value) or value.startswith((".", "/"))
 
     if _is_local_path(req.model_spec.base_path) and not os.path.exists(req.model_spec.base_path):
@@ -360,49 +364,51 @@ def validate_request(req: TrainRequest) -> None:
         raise FileNotFoundError(f"tokenizer_path not found: {req.model_spec.tokenizer_path}")
 
 # ---------------------------------------------------------------------------
-# 核心: 查表决策
+# Core: table-driven decisions
 # ---------------------------------------------------------------------------
 
 def lookup_params(model_spec: ModelSpec) -> Dict[str, Any]:
-    """查 PARAMS_TABLE，返回 LoRA 超参 + 显存估算 dict。
+    """Look up PARAMS_TABLE; return the LoRA hyperparams + VRAM estimate dict.
 
     args:
-        model_spec: ModelSpec 实例（使用 .params 查档位；.arch 留作后续
-                    target_modules 子集决策的 hook，目前常量表无 arch→
-                    modules 映射，故透传 row 内 target_modules）
+        model_spec: ModelSpec instance (uses .params to look up the tier; .arch is
+                    kept as a hook for future target_modules subset decisions — the
+                    constant table has no arch->modules mapping yet, so target_modules
+                    is passed through from the row)
 
     returns:
         {lora_r, lora_alpha, lora_dropout, target_modules,
          lora_lr, full_ft_lr, vram_lora_gb, vram_qlora_gb}
 
     raises:
-        KeyError: model_spec.params 不在 PARAMS_TABLE
+        KeyError: model_spec.params not in PARAMS_TABLE
     """
     row = PARAMS_TABLE[model_spec.params]
     return dict(row)
 
 def select_framework(vram_budget_gb: float, params: str, framework_pref: str) -> Dict[str, Any]:
-    """选训练框架。
+    """Select the training framework.
 
     args:
-        vram_budget_gb:  显存预算
-        params:          参数量档位（保留 hook：当前常量表未参与决策）
+        vram_budget_gb:  VRAM budget
+        params:          parameter tier (hook kept; not used in the current decision table)
         framework_pref:  "auto" / "llamafactory" / "ms-swift" / "axolotl" / "unsloth" / "trl"
 
     returns:
         {framework: str, bits: int, use_qlora: bool}
 
     logic:
-        - framework_pref != "auto" → 按 pref 取 bits/use_qlora 启发式：
-            unsloth   → bits=4, use_qlora=True
-            llamafactory / ms-swift / axolotl → bits=16, use_qlora=False
-            trl       → bits=16, use_qlora=False
-        - framework_pref == "auto" → 按 FRAMEWORK_AUTO 区间 [low, high) 选
+        - framework_pref != "auto" -> per-pref bits/use_qlora heuristic:
+            unsloth   -> bits=4, use_qlora=True
+            llamafactory / ms-swift / axolotl -> bits=16, use_qlora=False
+            trl       -> bits=16, use_qlora=False
+        - framework_pref == "auto" -> pick by FRAMEWORK_AUTO interval [low, high)
     """
     if framework_pref == "auto":
         for bucket in FRAMEWORK_AUTO:
             low, high = bucket["range"]
-            # Bug fix: 用 <= 而非 <，让闭区间边界点（如 vram=24）落进前一区间
+            # Bug fix: use <= instead of < so closed-interval boundary points
+            # (e.g. vram=24) fall into the previous bucket
             if low <= vram_budget_gb <= high:
                 return {"framework": bucket["framework"],
                         "bits": bucket["bits"],
@@ -414,18 +420,18 @@ def select_framework(vram_budget_gb: float, params: str, framework_pref: str) ->
     return {"framework": framework_pref, "bits": 16, "use_qlora": False}
 
 def _select_trainer_class(training_goal: str) -> str:
-    """根据 training_goal 选 trainer 类。
+    """Pick the trainer class by training_goal.
 
     args:
-        training_goal: 训练目标枚举
+        training_goal: training goal enum
 
     returns:
-        trainer_class 名（与 TRL/HF 对应）
+        trainer_class name (corresponding to TRL/HF)
 
     logic:
-        - preference_alignment → ORPOTrainer（小模型首选 ORPO）
-        - continual_learning   → GRPOTrainer（GRPO > SFT，遗忘率显著低）
-        - 其他                  → SFTTrainer
+        - preference_alignment -> ORPOTrainer (ORPO preferred for small models)
+        - continual_learning   -> GRPOTrainer (GRPO > SFT, significantly lower forgetting)
+        - others               -> SFTTrainer
     """
     _TRAINER_MAP = {
         "preference_alignment": "ORPOTrainer",
@@ -435,20 +441,21 @@ def _select_trainer_class(training_goal: str) -> str:
 
 
 def compute_epochs(data_size: int, training_goal: str, epochs_override: Optional[int]) -> int:
-    """算 epochs。
+    """Compute epochs.
 
     args:
-        data_size:        样本数
-        training_goal:    训练目标
-        epochs_override:  显式覆盖（优先级最高）
+        data_size:        number of samples
+        training_goal:    training goal
+        epochs_override:  explicit override (highest priority)
 
     returns:
         int epochs
 
     logic:
-        1. epochs_override 非 None → 直接返回
-        2. 查 DATA_SIZE_EPOCHS 取数据规模档位 → epochs_mid = (min+max)//2
-        3. 训练目标修正（task_specific / continual_learning 取下限，避免过训）
+        1. epochs_override not None -> return directly
+        2. look up DATA_SIZE_EPOCHS for the data-size tier -> epochs_mid = (min+max)//2
+        3. training-goal correction (task_specific / continual_learning take the
+           lower bound to avoid overtraining)
     """
     if epochs_override is not None:
         return epochs_override
@@ -465,21 +472,21 @@ def compute_epochs(data_size: int, training_goal: str, epochs_override: Optional
     return (bucket["epochs_min"] + bucket["epochs_max"]) // 2
 
 def compute_data_recipe(data_size: int, data_quality: str, training_goal: str) -> DataBlock:
-    """生成数据工程块（DataBlock）。
+    """Generate the data engineering block (DataBlock).
 
     args:
-        data_size:       样本数（影响 train_val_split 与 task_specific replay）
+        data_size:       number of samples (affects train_val_split and task_specific replay)
         data_quality:    low/medium/high
-        training_goal:   训练目标（影响 replay_ratio）
+        training_goal:   training goal (affects replay_ratio)
 
     returns:
-        DataBlock 实例（含 preprocessing / quality_filter / dedup / split /
-                        max_seq_length / replay_ratio）
+        DataBlock instance (with preprocessing / quality_filter / dedup / split /
+                            max_seq_length / replay_ratio)
 
     logic:
-        1. 基础预处理链：['normalize_text', 'tokenize', 'truncate_max_length', 'apply_chat_template']
-        2. 按 DATA_QUALITY_RULES 加 extra_preprocessing + quality_filter
-        3. continual_learning → replay_ratio=0.15；task_specific+小数据 → 0.10
+        1. base preprocessing chain: ['normalize_text', 'tokenize', 'truncate_max_length', 'apply_chat_template']
+        2. add extra_preprocessing + quality_filter per DATA_QUALITY_RULES
+        3. continual_learning -> replay_ratio=0.15; task_specific + small data -> 0.10
     """
     base = ["normalize_text", "tokenize", "truncate_max_length", "apply_chat_template"]
     rules = DATA_QUALITY_RULES[data_quality]
@@ -509,14 +516,14 @@ def compute_data_recipe(data_size: int, data_quality: str, training_goal: str) -
     )
 
 def compute_runtime(req: TrainRequest, plan: PlanDict) -> float:
-    """估算总训练时长（小时）。
+    """Estimate total training time (hours).
 
     formula (spec output_schema.estimated_runtime_hours):
         epochs × ceil(data_size / (batch_size × grad_accum × gpu_count)) × step_time_sec / 3600
 
     args:
         req:  TrainRequest
-        plan: 已填好 loop / framework / hardware 的 PlanDict
+        plan: PlanDict with loop / framework / hardware already filled
 
     returns:
         float hours
@@ -525,10 +532,10 @@ def compute_runtime(req: TrainRequest, plan: PlanDict) -> float:
     return (params_b * req.data_size * plan.training.epochs) / 1000.0 + 0.5
 
 def compute_plan_id(req: TrainRequest) -> str:
-    """生成 plan_id。
+    """Generate plan_id.
 
     format:
-        slm-{YYYYMMDD-HHMMSS}-{6位hex摘要}
+        slm-{YYYYMMDD-HHMMSS}-{6-hex digest}
 
     args:
         req: TrainRequest
@@ -553,11 +560,11 @@ def _persist_plan(plan: "PlanDict", output_dir: Path) -> Path:
     return path
 
 def collect_risks(req: TrainRequest, plan: PlanDict) -> List[RiskItem]:
-    """遍历 RISK_TEMPLATES，匹配 trigger，生成风险列表。
+    """Walk RISK_TEMPLATES, match triggers, and build the risk list.
 
     args:
         req:  TrainRequest
-        plan: 已填好 model_config / framework / hardware 的 PlanDict
+        plan: PlanDict with model_config / framework / hardware already filled
 
     returns:
         List[RiskItem]
@@ -570,6 +577,7 @@ def collect_risks(req: TrainRequest, plan: PlanDict) -> List[RiskItem]:
     risks: List[RiskItem] = []
     # Bug fix: explicit field mapping (RiskItem has no `trigger` field)
     def _add(template_match: str) -> None:
+        """Find the first RISK_TEMPLATES entry whose trigger contains the match and append it."""
         t = next(x for x in RISK_TEMPLATES if template_match in x["trigger"])
         risks.append(RiskItem(risk=t["risk"], mitigation=t["mitigation"]))
     if req.data_size < 1000:
@@ -587,7 +595,7 @@ def collect_risks(req: TrainRequest, plan: PlanDict) -> List[RiskItem]:
     return risks
 
 # ---------------------------------------------------------------------------
-# 核心: 顶层编排
+# Core: top-level orchestration
 # ---------------------------------------------------------------------------
 
 def plan_training(
@@ -600,33 +608,33 @@ def plan_training(
     epochs_override: Optional[int] = None,
     output_dir: Optional[Path] = None,
 ) -> PlanDict:
-    """生成完整训练计划（顶层编排）。
+    """Generate the full training plan (top-level orchestration).
 
     args:
-        model_spec:        ModelSpec 实例
-        training_goal:     训练目标枚举
-        data_size:         样本数
-        data_quality:      数据质量 low/medium/high
-        vram_budget_gb:    显存预算
-        framework_pref:    框架偏好（含 "auto"）
-        epochs_override:   显式覆盖 epochs（None → 自动）
+        model_spec:        ModelSpec instance
+        training_goal:     training goal enum
+        data_size:         number of samples
+        data_quality:      data quality low/medium/high
+        vram_budget_gb:    VRAM budget
+        framework_pref:    framework preference (includes "auto")
+        epochs_override:   explicit epochs override (None -> automatic)
 
     returns:
-        PlanDict 实例（可直接 dataclasses.asdict 序列化为 JSON）
+        PlanDict instance (serializable to JSON via dataclasses.asdict)
 
     pipeline:
-        1. 构造 TrainRequest + validate_request
-        2. lookup_params → 填 model_config（lora_r/alpha/dropout/target_modules/bits/use_qlora）
-        3. select_framework → 填 framework（name/bits/use_qlora）
-        4. compute_epochs → 填 training.epochs + learning_rate（lora_lr from PARAMS_TABLE）
-        5. compute_data_recipe → 填 data
-        6. 填 hardware（vram_required_gb / supports_current_gpu / recommended_gpu）
-        7. 填 evaluation（benchmarks by training_goal + eval_command_template）
-        8. 填 deployment（merge_lora=True, quantize/chat_template by arch）
-        9. collect_risks → 填 risks
-       10. compute_runtime → 填 estimated_runtime_hours
-       11. compute_plan_id → 填 plan_id
-       12. output_dir 提供时落盘 JSON
+        1. build TrainRequest + validate_request
+        2. lookup_params -> fill model_config (lora_r/alpha/dropout/target_modules/bits/use_qlora)
+        3. select_framework -> fill framework (name/bits/use_qlora)
+        4. compute_epochs -> fill training.epochs + learning_rate (lora_lr from PARAMS_TABLE)
+        5. compute_data_recipe -> fill data
+        6. fill hardware (vram_required_gb / supports_current_gpu / recommended_gpu)
+        7. fill evaluation (benchmarks by training_goal + eval_command_template)
+        8. fill deployment (merge_lora=True, quantize/chat_template by arch)
+        9. collect_risks -> fill risks
+       10. compute_runtime -> fill estimated_runtime_hours
+       11. compute_plan_id -> fill plan_id
+       12. when output_dir is provided, persist the JSON to disk
     """
     req = TrainRequest(model_spec=model_spec, training_goal=training_goal,
                        data_size=data_size, data_quality=data_quality,
@@ -666,61 +674,61 @@ def plan_training(
 # ---------------------------------------------------------------------------
 
 def build_arg_parser() -> argparse.ArgumentParser:
-    """构造 argparse 解析器。
+    """Build the argparse parser.
 
     args:
         --model-params       (required) 0.5B / 1.5B / 3B / 7B
         --model-arch         (required) qwen2 / llama3 / phi / gemma
-        --base-path          (required) base 模型路径
+        --base-path          (required) base model path
         --tokenizer-path      (optional, default = base-path)
-        --training-goal      (required) 5 选 1
+        --training-goal      (required) one of 5
         --data-size          (required) int ≥ 1
         --data-quality       low/medium/high (default medium)
         --vram-budget-gb     float ≥ 1.0 (default 16.0)
-        --framework-pref     auto / 5 选 1 (default auto)
-        --epochs-override    int 1-50 或省略
+        --framework-pref     auto / one of 5 (default auto)
+        --epochs-override    int 1-50 or omitted
 
     returns:
         argparse.ArgumentParser
     """
     p = argparse.ArgumentParser(
         prog="slm_trainer",
-        description="SLM 训练计划生成器（输入 7 字段 → plan_dict JSON）",
+        description="SLM training plan generator (7 input fields -> plan_dict JSON)",
     )
     p.add_argument("--model-params", required=True, choices=list(PARAMS_TABLE),
-                   help="参数量档位：0.5B / 1.5B / 3B / 7B")
+                   help="parameter tier: 0.5B / 1.5B / 3B / 7B")
     p.add_argument("--model-arch", required=True, choices=list(ARCH_RULES),
-                   help="模型架构：qwen2 / llama3 / phi / gemma")
+                   help="model architecture: qwen2 / llama3 / phi / gemma")
     p.add_argument("--base-path", required=True,
-                   help="base 模型本地/HF 路径")
+                   help="base model local/HF path")
     p.add_argument("--tokenizer-path", default=None,
-                   help="tokenizer 路径（默认 = --base-path）")
+                   help="tokenizer path (default = --base-path)")
     p.add_argument("--training-goal", required=True, choices=list(TRAINING_GOAL_EPOCHS),
-                   help="训练目标：instruction_tuning / chat_sft / task_specific / "
+                   help="training goal: instruction_tuning / chat_sft / task_specific / "
                         "preference_alignment / continual_learning")
     p.add_argument("--data-size", required=True, type=int,
-                   help="样本数（≥1）")
+                   help="number of samples (>=1)")
     p.add_argument("--data-quality", default="medium", choices=list(DATA_QUALITY_RULES),
-                   help="数据质量（默认 medium）")
+                   help="data quality (default medium)")
     p.add_argument("--vram-budget-gb", type=float, default=16.0,
-                   help="显存预算 GB（≥1.0，默认 16.0）")
+                   help="VRAM budget in GB (>=1.0, default 16.0)")
     p.add_argument("--framework-pref", default="auto",
                    choices=["auto", "llamafactory", "ms-swift", "axolotl", "unsloth", "trl"],
-                   help="框架偏好（默认 auto）")
+                   help="framework preference (default auto)")
     p.add_argument("--epochs-override", type=int, default=None,
-                   help="显式覆盖 epochs（1-50，省略则自动）")
+                   help="explicit epochs override (1-50; omit for automatic)")
     return p
 
 def parse_args_to_request(argv: Optional[List[str]] = None) -> TrainRequest:
-    """解析 argv → TrainRequest。
+    """Parse argv -> TrainRequest.
 
-    7 个顶层字段 + model_spec 嵌套:
+    7 top-level fields + model_spec nesting:
         model_spec.params / arch / base_path / tokenizer_path
         training_goal / data_size / data_quality / vram_budget_gb /
         framework_pref / epochs_override
 
     returns:
-        TrainRequest 实例（可直接喂 plan_training）
+        TrainRequest instance (feedable to plan_training directly)
     """
     parser = build_arg_parser()
     args = parser.parse_args(argv)
@@ -742,15 +750,15 @@ def parse_args_to_request(argv: Optional[List[str]] = None) -> TrainRequest:
     )
 
 def read_stdin_json() -> Optional[Dict[str, Any]]:
-    """从 stdin 读 JSON dict（非阻塞，EOF 即返回 None）。
+    """Read a JSON dict from stdin (non-blocking; EOF returns None).
 
     behavior:
-        - stdin 已 EOF / pipe 空 → return None
-        - 读到非空字符串 → json.loads
-        - JSON 解析失败 → raise json.JSONDecodeError（由上层决定）
+        - stdin already EOF / empty pipe -> return None
+        - non-empty string read -> json.loads
+        - JSON parse failure -> raise json.JSONDecodeError (caller decides)
 
     returns:
-        dict 或 None
+        dict or None
     """
     if sys.stdin is None:
         return None
@@ -763,9 +771,9 @@ def read_stdin_json() -> Optional[Dict[str, Any]]:
     return json.loads(data)
 
 def _request_from_payload(payload: Dict[str, Any]) -> TrainRequest:
-    """stdin JSON → TrainRequest。
+    """stdin JSON -> TrainRequest.
 
-    期望 payload 形态（顶层 7 字段 + model_spec 嵌套）:
+    Expected payload shape (7 top-level fields + model_spec nesting):
         {
           "model_spec": {"params": "1.5B", "arch": "qwen2",
                          "base_path": "...", "tokenizer_path": "..."},
@@ -777,8 +785,8 @@ def _request_from_payload(payload: Dict[str, Any]) -> TrainRequest:
           "epochs_override": null
         }
 
-    兼容: model_spec 字段可平铺到顶层（取前 7 字段时合并）。
-    tokenizer_path 缺省 → 用 base_path。
+    Compatibility: model_spec fields may be flattened to the top level (merged
+    when taking the first 7 fields). Missing tokenizer_path -> use base_path.
     """
     spec = payload.get("model_spec") or {}
     base_path = spec.get("base_path") or payload.get("base_path")
@@ -800,18 +808,18 @@ def _request_from_payload(payload: Dict[str, Any]) -> TrainRequest:
     )
 
 def main(argv: Optional[List[str]] = None) -> int:
-    """CLI 入口。
+    """CLI entry point.
 
-    优先级: stdin JSON > argv
+    Priority: stdin JSON > argv
 
     flow:
-        1. 尝试读 stdin JSON；若拿到 dict → 转 TrainRequest
-        2. 否则用 argparse 解析 argv → TrainRequest
-        3. 调 plan_training → dataclasses.asdict(plan)
+        1. try reading stdin JSON; if a dict is obtained -> convert to TrainRequest
+        2. otherwise parse argv with argparse -> TrainRequest
+        3. call plan_training -> dataclasses.asdict(plan)
         4. print(json.dumps(plan_dict, indent=2, ensure_ascii=False))
 
     returns:
-        exit code (0 成功 / 1 参数错)
+        exit code (0 success / 1 argument error)
     """
     try:
         stdin_payload = read_stdin_json()
@@ -836,18 +844,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     return 0
 
 # ---------------------------------------------------------------------------
-# 自测（占位）
+# Self-test (placeholder)
 # ---------------------------------------------------------------------------
 
 def _smoke_test() -> None:
-    """本地骨架冒烟用例（实现后启用）。
+    """Local skeleton smoke case (enable after implementation).
 
-    用 spec.json examples 第一例:
+    Uses the first example from spec.json examples:
         input  = (1.5B, qwen2, instruction_tuning, 50K, medium, 12GB, auto, None)
         expect = {framework=unsloth, use_qlora=True, bits=4, lora_r=16,
                   lora_alpha=32, lr=1.5e-4, epochs=2}
     """
-    # TODO: 调用 plan_training 并 assert 关键字段
+    # TODO: call plan_training and assert key fields
     pass
 
 

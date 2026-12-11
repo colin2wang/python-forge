@@ -140,6 +140,11 @@ def _load_allowed_licenses(goal_id: str) -> Set[str]:
 
 
 def run(goal_id: str) -> Dict[str, Any]:
+    """Stage 4 entry: three-layer copyright gate over audited docs.
+
+    Reads AUDIT_DIR/<goal_id>.jsonl; writes COPYRIGHT_DIR/<goal_id>.jsonl
+    for passing docs plus a .rejected.jsonl side file with per-doc reasons.
+    """
     try:
         in_path = os.path.join(AUDIT_DIR, f"{goal_id}.jsonl")
         if not os.path.isfile(in_path):

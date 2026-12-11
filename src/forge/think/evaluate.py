@@ -80,7 +80,7 @@ def _ollama_tags(ollama_url: str) -> List[str]:
         resp = requests.get(f"{ollama_url}/api/tags", timeout=5)
         resp.raise_for_status()
         payload = resp.json()
-        return [m.get("name", "") for m in payload.get("models", []) if m.get("name"]]
+        return [m.get("name", "") for m in payload.get("models", []) if m.get("name")]
     except Exception:
         return []
 

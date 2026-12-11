@@ -24,6 +24,7 @@ DEFAULT_REQUEST_DELAY_SECONDS = 1.5
 
 
 def parse_args() -> argparse.Namespace:
+    """Parse CLI arguments for the JSONL collector."""
     parser = argparse.ArgumentParser(
         description="Collect {text,tag,source,lang} JSONL records from a goal.yaml file."
     )
@@ -42,6 +43,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def load_goal(path: Path) -> dict[str, Any]:
+    """Load and validate the goal.yaml root mapping."""
     try:
         goal = yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, yaml.YAMLError) as exc:
@@ -52,6 +54,7 @@ def load_goal(path: Path) -> dict[str, Any]:
 
 
 def normalize_language(value: Any, position: int) -> str:
+    """Normalize and validate a language value as an ISO 639-1 lowercase code."""
     language = str(value or "").strip().lower()
     if not re.fullmatch(r"[a-z]{2}", language):
         raise ValueError(f"crawl_keywords[{position}].lang must be an ISO 639-1 code")
@@ -59,6 +62,7 @@ def normalize_language(value: Any, position: int) -> str:
 
 
 def keyword_specs(goal: dict[str, Any]) -> list[dict[str, Any]]:
+    """Extract and validate crawl keyword specs (keyword/tag/lang/max_results) from the goal."""
     requirements = goal.get("data_requirements")
     if not isinstance(requirements, dict):
         raise ValueError("goal.data_requirements must be a mapping")
@@ -126,6 +130,7 @@ def search(
     timeout: float,
     retries: int,
 ) -> dict[str, Any]:
+    """POST one search query to the crawler service with retry/backoff; {'error': msg} on failure."""
     payload = json.dumps(
         {"query": keyword, "max_results": max_results}, ensure_ascii=False
     ).encode("utf-8")
@@ -157,11 +162,13 @@ def search(
 
 
 def response_hits(body: dict[str, Any]) -> list[dict[str, Any]]:
+    """Extract the hits list from a crawler response ([] on unexpected shape)."""
     hits = body.get("hits", body.get("results", []))
     return hits if isinstance(hits, list) else []
 
 
 def record_from_hit(hit: dict[str, Any], spec: dict[str, Any]) -> dict[str, str] | None:
+    """Project one crawler hit into a {text,tag,source,lang} record; None when too short."""
     if not isinstance(hit, dict):
         return None
     snippet = str(hit.get("snippet") or hit.get("content") or "").strip()
@@ -184,6 +191,7 @@ def record_from_hit(hit: dict[str, Any], spec: dict[str, Any]) -> dict[str, str]
 
 
 def write_jsonl(records: list[dict[str, str]], output: Path) -> None:
+    """Atomically write records as JSONL via a temp file + os.replace."""
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(
         "w",
@@ -199,6 +207,7 @@ def write_jsonl(records: list[dict[str, str]], output: Path) -> None:
 
 
 def main() -> int:
+    """CLI entry: crawl all goal keywords and write the JSONL output; exit code reflects result health."""
     args = parse_args()
     try:
         goal = load_goal(args.goal)

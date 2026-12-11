@@ -35,6 +35,7 @@ PROTECT_SUBSTR: List[str] = (
 
 
 def _disk_probe(old_threshold_days: int):
+    """Collect old-file candidates via the forge.senses disk probe."""
     from forge.senses.disk import run_all
     return run_all(old_threshold_days=old_threshold_days)
 

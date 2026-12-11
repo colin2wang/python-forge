@@ -23,6 +23,7 @@ ENV_FILE = Path(__file__).resolve().parent.parent / ".glm_env"
 
 
 def parse_args() -> argparse.Namespace:
+    """Parse CLI arguments for the goal-definition generator."""
     parser = argparse.ArgumentParser(
         description="Generate a task-agnostic goal.yaml draft with LLM-defined label semantics."
     )
@@ -39,6 +40,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def prompt_required(value: str | None, label: str) -> str:
+    """Return the value or interactively prompt for it; exit when empty."""
     if value is not None and value.strip():
         return value.strip()
     value = input(f"{label}: ").strip()
@@ -48,6 +50,7 @@ def prompt_required(value: str | None, label: str) -> str:
 
 
 def load_api_key() -> str:
+    """Resolve the GLM API key from the environment or .glm_env; raise when absent."""
     api_key = os.environ.get("GLM_API_KEY", "").strip()
     if api_key:
         return api_key
@@ -68,6 +71,7 @@ def load_api_key() -> str:
 
 
 def read_context(path: Path | None) -> str:
+    """Read the optional business-context file as stripped text; raise on OSError/empty."""
     if path is None:
         return ""
     try:
@@ -80,6 +84,7 @@ def read_context(path: Path | None) -> str:
 
 
 def build_prompt(task: str, description: str, context: str) -> list[dict[str, str]]:
+    """Build the system+user chat messages carrying the label-schema specification."""
     specification = {
         "task": task,
         "description": description,
@@ -130,6 +135,7 @@ def build_prompt(task: str, description: str, context: str) -> list[dict[str, st
 
 
 def extract_json(content: str) -> dict[str, Any]:
+    """Parse the LLM response into a dict, stripping optional Markdown fences."""
     text = content.strip()
     fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", text, flags=re.DOTALL)
     if fenced:
@@ -144,6 +150,7 @@ def extract_json(content: str) -> dict[str, Any]:
 
 
 def number_in_range(value: Any, field: str) -> float:
+    """Validate and return a numeric value in [0, 1]; raise ValueError otherwise."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{field} must be numeric")
     result = float(value)
@@ -153,6 +160,11 @@ def number_in_range(value: Any, field: str) -> float:
 
 
 def normalize_draft(raw: dict[str, Any], task: str) -> dict[str, Any]:
+    """Validate and normalize the LLM draft into a complete goal.yaml dict.
+
+    Enforces: >= 2 labels, unique IDs, exactly one compliant label, ISO 639-1
+    languages, crawl keywords mapped to declared labels, and numeric eval targets.
+    """
     raw_labels = raw.get("labels")
     if not isinstance(raw_labels, list) or len(raw_labels) < 2:
         raise ValueError("LLM must define at least two labels")
@@ -267,6 +279,7 @@ def normalize_draft(raw: dict[str, Any], task: str) -> dict[str, Any]:
 
 
 def request_llm(api_key: str, messages: list[dict[str, str]]) -> str:
+    """Call the GLM chat API and return the assistant message content; raise RuntimeError on any failure."""
     payload = json.dumps(
         {
             "model": API_MODEL,
@@ -307,6 +320,7 @@ def request_llm(api_key: str, messages: list[dict[str, str]]) -> str:
 
 
 def write_template(task: str, output: Path) -> Path:
+    """Write an empty manual-fill template next to the output path; return its path."""
     template = {
         "task": task,
         "labels": [],
@@ -329,6 +343,7 @@ def write_template(task: str, output: Path) -> Path:
 
 
 def write_yaml(draft: dict[str, Any], output: Path) -> None:
+    """Atomically write the draft YAML via a temp file + os.replace."""
     output.parent.mkdir(parents=True, exist_ok=True)
     rendered = yaml.safe_dump(draft, allow_unicode=True, sort_keys=False)
     with tempfile.NamedTemporaryFile(
@@ -344,6 +359,7 @@ def write_yaml(draft: dict[str, Any], output: Path) -> None:
 
 
 def main() -> int:
+    """CLI entry: generate (or template) a goal.yaml draft; exit 0 ok / 130 aborted / 2 failed."""
     args = parse_args()
     try:
         task = prompt_required(args.task, "Task name")

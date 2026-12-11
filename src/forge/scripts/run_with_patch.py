@@ -4,6 +4,7 @@ import importlib
 # Pre-load builder, patch installed_cuda_version
 import deepspeed.ops.op_builder.builder as _b
 def _patched(name=""):
+    """DeepSpeed installed_cuda_version replacement: derive the version tuple from torch."""
     import torch
     v = torch.version.cuda
     return (int(v.split(".")[0]), int(v.split(".")[1]))

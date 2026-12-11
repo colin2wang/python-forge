@@ -30,11 +30,13 @@ class _StopOnStrings(StoppingCriteria):
         chunk_size: decode last N tokens each time (default 32 ~ 12 Chinese char tokens sufficient coverage)
     """
     def __init__(self, tokenizer, stop_strings: list[str], chunk_size: int = 32):
+        """Store the tokenizer, stop strings, and the decode window size."""
         self.tokenizer = tokenizer
         self.stop_strings = stop_strings
         self.chunk_size = chunk_size
 
     def __call__(self, input_ids, scores, **kwargs) -> bool:
+        """Return True when any stop string appears in the recently decoded tail."""
         # Only look at decode of recent chunk_size tokens, avoid O(n) full sequence scan
         tail = input_ids[0, -self.chunk_size:].tolist()
         try:

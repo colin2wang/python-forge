@@ -51,7 +51,8 @@ try:
         TRIGGER_KEYWORDS,
     )
 except Exception:  # allow running as standalone script
-    import os as _os, sys as _sys
+    import os as _os
+    import sys as _sys
     _skills_dir = _os.path.abspath(_os.path.join(_os.path.dirname(__file__)))
     if _skills_dir not in _sys.path:
         _sys.path.insert(0, _skills_dir)
@@ -298,8 +299,9 @@ def _build_judgment_argument(risk_tag: str, strength: str = "强") -> str:
     tag_name = RISK_TAGS.get(risk_tag, "违规")
     if risk_tag == "C0":
         return "①字面正常 ②意图合规 ③无对应条款 ④强, PASS"
-    strength_short = {"强": "强", "中": "中", "弱": "弱"}.get(strength, "中")
-    return f"①字面含触发 ②意图={tag_name} ③条款直接对应 ④{strength_short}"
+    if strength not in ("强", "中", "弱"):
+        strength = "中"
+    return f"①字面含触发 ②意图={tag_name} ③条款直接对应 ④{strength}"
 
 
 def _build_confidence_reasoning(

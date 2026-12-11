@@ -43,6 +43,7 @@ def _score_eval_result(cand_results: dict, base_results: dict) -> tuple[float, f
     (avoids division by zero).
     """
     def _avg(results):
+        """Mean drift score across all categories in the eval result dict."""
         if not results:
             return 0
         vals = []

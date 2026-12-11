@@ -39,6 +39,7 @@ _LIST_LINE_RE = re.compile(r"^\s*(\d+[.)]|[-*+])\s+")
 
 
 def _chinese_ratio(t: str) -> float:
+    """Ratio of CJK characters in the text; 0.0 for empty input."""
     if not t:
         return 0.0
     return len(_CJK_RE.findall(t)) / max(len(t), 1)
@@ -88,6 +89,7 @@ def _tokenize_for_fasttext(text: str) -> str:
 
 
 def _write_train_file(docs: List[Dict[str, Any]], path: str) -> int:
+    """Write fasttext-format lines (__label__<label> <tokenized>); return the sample count."""
     n = 0
     with open(path, "w", encoding="utf-8") as f:
         for d in docs:
@@ -103,6 +105,7 @@ def _write_train_file(docs: List[Dict[str, Any]], path: str) -> int:
 
 
 def _train_or_skip(train_path: str, model_path: str) -> Tuple[Any, bool]:
+    """Train the fasttext supervised model and save it; (None, False) if fasttext is unavailable or training fails."""
     try:
         import fasttext
     except ImportError:
@@ -129,6 +132,7 @@ def _train_or_skip(train_path: str, model_path: str) -> Tuple[Any, bool]:
 
 
 def _l2_predict(model: Any, text: str) -> Dict[str, float]:
+    """Predict 3-class probabilities {literature, dialogue, noise} for one text."""
     cleaned = _tokenize_for_fasttext(text)
     if not cleaned:
         return {"literature": 0.0, "dialogue": 0.0, "noise": 1.0}
@@ -137,6 +141,7 @@ def _l2_predict(model: Any, text: str) -> Dict[str, float]:
 
 
 def train_from_docs(docs: List[Dict[str, Any]], *, model_path: str = L2_MODEL_PATH) -> Dict[str, Any]:
+    """Bootstrap-train the L2 classifier from docs; returns {ok, n_train, model_path|reason}."""
     with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as tf:
         train_path = tf.name
     try:
@@ -155,6 +160,7 @@ def train_from_docs(docs: List[Dict[str, Any]], *, model_path: str = L2_MODEL_PA
 
 
 def load_model(model_path: str = L2_MODEL_PATH) -> Any:
+    """Load the fasttext model from disk; None if missing or unloadable."""
     if not os.path.isfile(model_path):
         return None
     try:
@@ -194,6 +200,7 @@ def apply_l2(docs: List[Dict[str, Any]], *, weight: float = L2_DEFAULT_WEIGHT,
 _CN_PUNCT = "。，！？、；：\"'（）《》【】—…·"
 
 def _latin_ratio(t: str) -> float:
+    """Ratio of ASCII Latin letters in the text; 0.0 for empty input."""
     if not t:
         return 0.0
     lat = sum(1 for c in t if ('A' <= c <= 'Z') or ('a' <= c <= 'z'))
@@ -201,6 +208,7 @@ def _latin_ratio(t: str) -> float:
 
 
 def _cjk_punct_ratio(t: str) -> float:
+    """Ratio of Chinese punctuation marks in the text; 0.0 for empty input."""
     if not t:
         return 0.0
     n = sum(1 for c in t if c in _CN_PUNCT)

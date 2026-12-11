@@ -48,6 +48,7 @@ CREATE INDEX IF NOT EXISTS idx_goal_band  ON training_index(source_goal_id, qual
 
 @contextmanager
 def _connect():
+    """Open a SQLite connection with the schema ensured; commit+close on exit."""
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     conn.executescript(SCHEMA)
@@ -65,6 +66,12 @@ def _ensure_schema():
 
 
 def run(goal_id: str) -> Dict[str, Any]:
+    """Stage 5 entry: insert cleaned docs into the training_index SQLite table.
+
+    Reads CLEAN_DIR/<goal_id>.jsonl. Doc identity is
+    <goal_id>::<source_name>::<doc_id|hash>; existing rows are skipped
+    (incremental), missing normalized_hash marks the doc as skipped.
+    """
     try:
         _ensure_schema()
 

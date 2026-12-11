@@ -13,7 +13,9 @@ LOG = Path('/home/bwang/.forge/logs/7b_dual_lora.log')
 REPORT = Path('/home/bwang/.forge/logs/7b_dual_lora_monitor_cron.log')
 EMERGENCY = Path('/home/bwang/.forge/logs/7b_dual_lora_emergency.log')
 
-def now(): return datetime.now().isoformat()
+def now():
+    """Current local time as an ISO-8601 string."""
+    return datetime.now().isoformat()
 def log(m, path=REPORT):
     """Append a timestamped line to the report file and stdout."""
     s = f'[{now()}] {m}'

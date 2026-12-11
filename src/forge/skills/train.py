@@ -302,6 +302,7 @@ def _start_watchdog(
     """Start 5min watchdog daemon thread (H5: temp/loss/VRAM/timeout)."""
 
     def _watch():
+        """Poll the training process; kill it on timeout, abort conditions, or overfit signals."""
         try:
             while popen.poll() is None:
                 time.sleep(WATCHDOG_INTERVAL_S)

@@ -1,4 +1,5 @@
-"""slm_trainer — SLM 训练计划生成器。
+"""slm_trainer — SLM training plan generator.
 
-根据 goal 配置 + GPU profile 推荐训练参数 (LoRA / full_finetune)。
+Recommends training parameters (LoRA / full_finetune) from the goal config +
+GPU profile.
 """

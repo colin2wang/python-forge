@@ -76,6 +76,7 @@ class ConfigLoader:
     """Load config from agent.yaml, returns empty dict on failure (fail-open)."""
 
     def __init__(self, path: str = None):
+        """Load config from the given path (defaults to DEFAULT_AGENT_YAML)."""
         self.path = path or DEFAULT_AGENT_YAML
         self.data = self._load()
 

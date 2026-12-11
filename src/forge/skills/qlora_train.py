@@ -66,6 +66,7 @@ def build_dataset(jsonl_path: str, tokenizer, *, max_len: int = 1024,
     ds = Dataset.from_dict({"text": texts})
 
     def tok_fn(ex):
+        """Tokenize one batch of texts to fixed-length padded sequences."""
         return tokenizer(ex["text"], truncation=True, max_length=max_len, padding="max_length")
     ds = ds.map(tok_fn, batched=True, remove_columns=["text"])
     return ds

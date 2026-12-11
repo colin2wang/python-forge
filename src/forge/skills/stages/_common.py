@@ -19,6 +19,7 @@ GOAL_DIR = os.path.expanduser("~/.forge/config/goals")
 
 
 def now_iso() -> str:
+    """Current UTC time as an ISO-8601 string (second precision)."""
     return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
 
 

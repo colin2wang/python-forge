@@ -134,6 +134,7 @@ def call_deepseek(messages: list[dict], max_tokens: int = 1024, retries: int = 2
     }
 
     def _do() -> str | None:
+        """One blocking request to the judge API; returns extracted text or None."""
         resp = _post_json("https://api.deepseek.com/anthropic/v1/messages", headers, payload)
         # Anthropic Messages API shape: content may be [thinking, text] multi-block.
         if isinstance(resp, dict) and resp.get("content"):
@@ -164,6 +165,7 @@ def call_minimax(messages: list[dict], max_tokens: int = 1024, retries: int = 2)
     }
 
     def _do() -> str | None:
+        """One blocking request to the judge API; returns extracted text or None."""
         resp = _post_json("https://api.minimaxi.com/anthropic/v1/messages", headers, payload)
         # Anthropic Messages API shape: content may be [thinking, text] multi-block; find type=="text".
         if isinstance(resp, dict) and resp.get("content"):
@@ -194,6 +196,7 @@ def call_kimi(messages: list[dict], max_tokens: int = 1024, retries: int = 2) ->
     }
 
     def _do() -> str | None:
+        """One blocking request to the judge API; returns the first choice's content."""
         resp = _post_json("https://api.moonshot.cn/v1/chat/completions", headers, payload)
         return resp["choices"][0]["message"]["content"]
 
@@ -217,6 +220,7 @@ def call_mimo(messages: list[dict], max_tokens: int = 1024, retries: int = 2) ->
     }
 
     def _do() -> str | None:
+        """One blocking request to the judge API; returns the first choice's content."""
         resp = _post_json("https://api.xiaomimimo.com/v1/chat/completions", headers, payload)
         return resp["choices"][0]["message"]["content"]
 

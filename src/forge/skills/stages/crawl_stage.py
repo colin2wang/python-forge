@@ -62,10 +62,12 @@ CRAWL_CHECKPOINT_DB = os.path.join(
 
 
 def _hash(s: str) -> str:
+    """SHA-256 hex digest of a string (content dedup key)."""
     return hashlib.sha256(s.encode("utf-8", errors="ignore")).hexdigest()
 
 
 def _read_file(path: str) -> str | None:
+    """Read a file via FORMAT_READERS by extension; None if unsupported or unreadable."""
     ext = os.path.splitext(path)[1].lower()
     reader = FORMAT_READERS.get(ext)
     if reader is None:
@@ -278,6 +280,7 @@ def _crawl_api(source: Dict[str, Any]) -> tuple[List[Dict[str, Any]], List[Dict[
     pagination = source.get("pagination") or {}
 
     def _fetch_json(url: str) -> object:
+        """GET the URL and parse the body as JSON; returns {'_error': msg} on failure."""
         req = urllib.request.Request(url, headers={"User-Agent": "forge/1.0", **headers}, method=method)
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
@@ -290,6 +293,7 @@ def _crawl_api(source: Dict[str, Any]) -> tuple[List[Dict[str, Any]], List[Dict[
             return {"_error": str(e)}
 
     def _path_get(obj, path: str):
+        """Walk a dot-notation path through nested dicts/lists; None on any miss."""
         if not path:
             return obj
         cur = obj
@@ -303,6 +307,7 @@ def _crawl_api(source: Dict[str, Any]) -> tuple[List[Dict[str, Any]], List[Dict[
         return cur
 
     def _extract_doc(item):
+        """Project one API item into a doc dict per the docs_field spec."""
         # docs_field simple policy: string = a path, object = {field: path}
         content = ""
         if isinstance(docs_field, str):
@@ -469,6 +474,7 @@ def _crawl_collect_mcp(source: Dict[str, Any]) -> tuple[List[Dict[str, Any]], Li
             return "<unparseable>"
 
     def _post_json(path: str, payload: dict) -> dict | None:
+        """POST a JSON payload to the MCP endpoint with retry/backoff; None on failure."""
         url = f"{endpoint}{path}"
         body = _json.dumps(payload).encode("utf-8")
         attempts = 3

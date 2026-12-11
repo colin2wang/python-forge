@@ -120,9 +120,11 @@ class EvalResult:
     warnings: list = field(default_factory=list)
 
     def to_dict(self) -> dict:
+        """Serialize the result dataclass into a plain dict."""
         return asdict(self)
 
     def merge_warning(self, msg: str) -> None:
+        """Append a warning message once (deduplicated)."""
         if msg and msg not in self.warnings:
             self.warnings.append(msg)
 

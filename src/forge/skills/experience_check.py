@@ -20,6 +20,7 @@ _MESSAGES = {
 
 
 def _parse_flags(value: Any) -> List[str]:
+    """Parse a JSON list or comma-separated string into a list of flag strings."""
     if not value:
         return []
     try:

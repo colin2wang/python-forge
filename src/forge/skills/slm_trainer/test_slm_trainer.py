@@ -1,18 +1,18 @@
-"""test_slm_trainer.py — slm_trainer.plan_training() 覆盖矩阵测试
+"""test_slm_trainer.py — coverage-matrix tests for slm_trainer.plan_training()
 
-覆盖矩阵（spec.json 输入枚举笛卡尔积 + 关键决策边界）：
+Coverage matrix (cartesian product of spec.json input enums + key decision boundaries):
     params:           0.5B, 1.5B, 3B, 7B
     training_goal:    instruction_tuning, chat_sft, task_specific, preference_alignment
     vram_budget_gb:   8, 16, 24
     data_size:        500, 5000, 50000
 
-每个 test_*:
-    1. 构造 ModelSpec + 训练参数
-    2. 调用 plan_training(**kwargs)
-    3. assert 输出 schema 完整 + 关键字段在合理范围
-    4. print plan_dict 摘要（让用户看见决策）
+Each test_*:
+    1. build ModelSpec + training args
+    2. call plan_training(**kwargs)
+    3. assert the output schema is complete + key fields are in sane ranges
+    4. print a plan_dict summary (so the user can see the decisions)
 
-运行：
+Run:
     python3 test_slm_trainer.py -v
 """
 
@@ -25,7 +25,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict
 
-# 让 import 能找到同目录的 slm_trainer.py
+# Make the import find slm_trainer.py in the same directory
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
@@ -51,14 +51,15 @@ from slm_trainer import (  # noqa: E402
 # Fixtures
 # ---------------------------------------------------------------------------
 
-# 用一个真实存在的目录当作 base/tokenizer 路径（骨架阶段 validate_request
-# 不强校验文件存在，但若实现里加了 FileNotFoundError 检查就不会炸）。
-# 这里取脚本所在目录（必定存在）。
+# Use a directory that really exists as the base/tokenizer paths (in the skeleton
+# phase validate_request does not hard-check file existence, but if the
+# implementation adds a FileNotFoundError check this must not blow up).
+# Here we take the script's own directory (guaranteed to exist).
 _BASE_DIR = str(HERE)
 
 
 def _model_spec(params: str, arch: str = "qwen2") -> ModelSpec:
-    """构造 ModelSpec（用本地目录占位 base/tokenizer 路径）。"""
+    """Build a ModelSpec (local dirs as placeholder base/tokenizer paths)."""
     return ModelSpec(
         params=params,
         arch=arch,
@@ -68,7 +69,7 @@ def _model_spec(params: str, arch: str = "qwen2") -> ModelSpec:
 
 
 def _print_plan_summary(plan: PlanDict, label: str) -> None:
-    """打印 plan 摘要 — 让用户肉眼看见决策结果。"""
+    """Print a plan summary — so the user can see the decisions with their own eyes."""
     as_dict = _to_dict(plan)
     summary = {
         "label": label,
@@ -112,10 +113,10 @@ def _print_plan_summary(plan: PlanDict, label: str) -> None:
 
 
 def _to_dict(plan: Any) -> Dict[str, Any]:
-    """PlanDict → dict（兼容 dataclass / 普通 dict）。
+    """PlanDict -> dict (compatible with dataclass / plain dict).
 
-    Note: 当 slm_trainer.py 还是骨架（plan_training() 返回 None）时，本函数
-    返回 None；调用方需先判断。
+    Note: while slm_trainer.py is still a skeleton (plan_training() returns None),
+    this function returns None; callers must check first.
     """
     if plan is None:
         return None  # type: ignore[return-value]
@@ -126,15 +127,16 @@ def _to_dict(plan: Any) -> Dict[str, Any]:
     raise TypeError(f"plan_training() returned unexpected type: {type(plan)}")
 
 
-# 全局开关：slm_trainer.py 仍为骨架时跳过 vs 强制断言
+# Global switch: skip vs hard-assert while slm_trainer.py is still a skeleton
 _SKIP_ON_SKELETON = True
 
 
 def _require_plan(plan: Any, label: str) -> Any:
-    """若 plan 是 None（骨架未实现），按 SKIP_ON_SKELETON 决定 skip / 抛错。
+    """When plan is None (skeleton not implemented), honor SKIP_ON_SKELETON to skip or raise.
 
-    pytest 会识别 pytest.skip() 让用例标 SKIPPED；fallback runner 走
-    print+return 路径，并返回哨兵 '__SKIP__' 让 runner 计入 passed。
+    pytest recognizes pytest.skip() and marks the case SKIPPED; the fallback
+    runner takes the print+return path and returns the sentinel '__SKIP__' so the
+    runner counts it as passed.
     """
     if plan is not None:
         return plan
@@ -149,7 +151,7 @@ def _require_plan(plan: Any, label: str) -> Any:
 
 
 def pytest_skip_or_print(label: str, reason: str) -> None:
-    """统一 skip 入口（冒烟测试里多个循环用）。"""
+    """Unified skip entry (used by several loops in the smoke test)."""
     try:
         import pytest
         pytest.skip(f"[SKIP] {label} — {reason}")
@@ -160,9 +162,9 @@ def pytest_skip_or_print(label: str, reason: str) -> None:
 
 def _assert_plan_schema(plan_dict: Dict[str, Any], params: str, training_goal: str,
                         vram_budget_gb: float, data_size: int) -> None:
-    """统一断言：plan_dict 各顶层字段齐全 + 关键值在合理范围。"""
+    """Unified assertion: plan_dict has all top-level fields + key values in sane ranges."""
 
-    # ---- 1. 顶层字段齐全 ----
+    # ---- 1. all top-level fields present ----
     required_top = {
         "plan_id", "model_config", "training", "data", "framework",
         "hardware", "evaluation", "deployment", "risks", "estimated_runtime_hours",
@@ -170,7 +172,7 @@ def _assert_plan_schema(plan_dict: Dict[str, Any], params: str, training_goal: s
     assert required_top.issubset(plan_dict.keys()), \
         f"plan_dict 缺少顶层字段: {required_top - set(plan_dict.keys())}"
 
-    # ---- 2. plan_id 格式 ----
+    # ---- 2. plan_id format ----
     plan_id = plan_dict["plan_id"]
     assert isinstance(plan_id, str) and plan_id.startswith("slm-"), \
         f"plan_id 格式错: {plan_id}"
@@ -197,10 +199,10 @@ def _assert_plan_schema(plan_dict: Dict[str, Any], params: str, training_goal: s
     tr = plan_dict["training"]
     assert isinstance(tr, dict)
     expected_lr = PARAMS_TABLE[params]["lora_lr"]
-    # 实现里若允许 task_specific 降 LR 修正，这里用宽容区间
+    # Tolerant range in case the implementation allows a task_specific LR correction
     assert 5e-5 <= tr["learning_rate"] <= 5e-4, \
         f"learning_rate 越界: {tr['learning_rate']}"
-    # 数据允许的 lr 偏移（task_specific + 小数据 → 5e-5 修正）
+    # Data-permitted LR deviation (task_specific + small data -> 5e-5 correction)
     if training_goal == "task_specific" and data_size < 5000:
         assert tr["learning_rate"] <= expected_lr, \
             "task_specific+小数据 应降 LR"
@@ -235,15 +237,15 @@ def _assert_plan_schema(plan_dict: Dict[str, Any], params: str, training_goal: s
     assert fw["name"] in {"llamafactory", "ms-swift", "axolotl", "unsloth", "trl"}
     assert isinstance(fw["version"], str)
     assert isinstance(fw["deps"], list)
-    # Trainer 类应当与 training_goal 对齐
+    # Trainer class should align with training_goal
     expected_trainer = {
         "instruction_tuning":   "SFTTrainer",
         "chat_sft":             "SFTTrainer",
         "task_specific":        "SFTTrainer",
-        "preference_alignment": "DPOTrainer",  # ORPO 也可能 → 容错
+        "preference_alignment": "DPOTrainer",  # ORPO also possible -> tolerant
         "continual_learning":   "SFTTrainer",
     }
-    # preference_alignment 既可能 DPOTrainer 也可能 ORPOTrainer/GRPOTrainer
+    # preference_alignment may be DPOTrainer or ORPOTrainer/GRPOTrainer
     if training_goal == "preference_alignment":
         assert fw["trainer_class"] in {"DPOTrainer", "ORPOTrainer", "GRPOTrainer"}
     else:
@@ -256,7 +258,7 @@ def _assert_plan_schema(plan_dict: Dict[str, Any], params: str, training_goal: s
     assert hw["vram_required_gb"] >= 0.0
     assert isinstance(hw["recommended_gpu"], str) and len(hw["recommended_gpu"]) > 0
     assert isinstance(hw["supports_current_gpu"], bool)
-    # 关键不变量：supports_current_gpu == (vram_required_gb <= vram_budget_gb)
+    # Key invariant: supports_current_gpu == (vram_required_gb <= vram_budget_gb)
     assert hw["supports_current_gpu"] == (hw["vram_required_gb"] <= vram_budget_gb + 0.01), \
         f"supports_current_gpu 与 vram 关系矛盾: {hw}"
     assert isinstance(hw["estimated_batch_throughput"], str)
@@ -295,11 +297,12 @@ def _assert_plan_schema(plan_dict: Dict[str, Any], params: str, training_goal: s
 
 
 # ---------------------------------------------------------------------------
-# 覆盖矩阵：4 params × 4 training_goals = 16 组合 — 这里抽 8+ 个代表性测试
+# Coverage matrix: 4 params × 4 training_goals = 16 combos — 8+ representative
+# tests sampled here
 # ---------------------------------------------------------------------------
 
 def test_params_0_5b_instruction_tuning_8gb_500():
-    """0.5B + instruction_tuning + 8GB + 500 样本 → 应触发低显存 unsloth + 小数据风险。"""
+    """0.5B + instruction_tuning + 8GB + 500 samples -> should trigger low-VRAM unsloth + small-data risk."""
     params = "0.5B"
     plan = plan_training(
         model_spec=_model_spec(params),
@@ -319,21 +322,21 @@ def test_params_0_5b_instruction_tuning_8gb_500():
 
     _assert_plan_schema(p, params, "instruction_tuning", 8.0, 500)
 
-    # 小数据 → epochs 应偏高（≥3）
+    # small data -> epochs should be high (>=3)
     assert p["training"]["epochs"] >= 3, \
         f"小数据 500 应 epochs>=3, 实得={p['training']['epochs']}"
-    # 8GB 落在 [8,12) → unsloth + 4bit + QLoRA
+    # 8GB falls in [8,12) -> unsloth + 4bit + QLoRA
     assert p["framework"]["name"] == "unsloth"
     assert p["model_config"]["bits"] == 4
     assert p["model_config"]["use_qlora"] is True
     # 0.5B LoRA r=8
     assert p["model_config"]["lora_r"] == 8
-    # 数据极少 → 应触发风险条目
+    # tiny data -> should trigger a risk entry
     assert len(p["risks"]) >= 1, "小数据应触发过拟合风险"
 
 
 def test_params_1_5b_chat_sft_16gb_5000():
-    """1.5B + chat_sft + 16GB + 5K 样本 → 中段基准用例。"""
+    """1.5B + chat_sft + 16GB + 5K samples -> mid-range baseline case."""
     params = "1.5B"
     plan = plan_training(
         model_spec=_model_spec(params),
@@ -355,19 +358,23 @@ def test_params_1_5b_chat_sft_16gb_5000():
     assert p["model_config"]["lora_r"] == 16
     assert p["model_config"]["lora_alpha"] == 32
     assert abs(p["training"]["learning_rate"] - 1.5e-4) < 1e-6
-    # 16GB 边界 → llamafactory + 16bit + 非 QLoRA
+    # 16GB boundary -> llamafactory + 16bit + non-QLoRA
     assert p["framework"]["name"] == "llamafactory"
     assert p["model_config"]["bits"] == 16
     assert p["model_config"]["use_qlora"] is False
-    # chat_sft → SFTTrainer + mt_bench/ifeval
+    # 16GB boundary -> llamafactory + 16bit + non-QLoRA
+    assert p["framework"]["name"] == "llamafactory"
+    assert p["model_config"]["bits"] == 16
+    assert p["model_config"]["use_qlora"] is False
+    # chat_sft -> SFTTrainer + mt_bench/ifeval
     assert p["framework"]["trainer_class"] == "SFTTrainer"
     assert "ifeval" in p["evaluation"]["benchmarks"]
-    # 1.5B + 16GB → 应能放下
+    # 1.5B + 16GB -> should fit
     assert p["hardware"]["supports_current_gpu"] is True
 
 
 def test_params_3b_task_specific_24gb_50000():
-    """3B + task_specific + 24GB + 50K → task_specific 默认 2 epoch + 大数据。"""
+    """3B + task_specific + 24GB + 50K -> task_specific defaults to 2 epochs + big data."""
     params = "3B"
     plan = plan_training(
         model_spec=_model_spec(params),
@@ -390,20 +397,20 @@ def test_params_3b_task_specific_24gb_50000():
     # 3B: lora_r=24, alpha=48, lr=1.5e-4
     assert p["model_config"]["lora_r"] == 24
     assert p["model_config"]["lora_alpha"] == 48
-    # 24GB 落在 [16,24) → llamafactory + 16bit
+    # 24GB falls in [16,24) -> llamafactory + 16bit
     assert p["framework"]["name"] == "llamafactory"
     assert p["model_config"]["bits"] == 16
-    # task_specific 默认 epochs=2; 50K 落在 [10K,100K) → 区间 [2,3]
+    # task_specific defaults epochs=2; 50K falls in [10K,100K) -> range [2,3]
     assert 2 <= p["training"]["epochs"] <= 3, \
         f"task_specific 50K 应 epochs∈[2,3], 实得={p['training']['epochs']}"
-    # task_specific → humaneval/mbpp
+    # task_specific -> humaneval/mbpp
     assert any(b in {"humaneval", "mbpp"} for b in p["evaluation"]["benchmarks"])
-    # 数据质量 high → strict filter
+    # high data quality -> strict filter
     assert p["data"]["quality_filter"] == "strict"
 
 
 def test_params_7b_preference_alignment_16gb_5000():
-    """7B + preference_alignment + 16GB + 5K → DPO + 16GB 边界。"""
+    """7B + preference_alignment + 16GB + 5K -> DPO + 16GB boundary."""
     params = "7B"
     plan = plan_training(
         model_spec=_model_spec(params),
@@ -426,21 +433,21 @@ def test_params_7b_preference_alignment_16gb_5000():
     # 7B: lora_r=32, alpha=64, lr=1.0e-4
     assert p["model_config"]["lora_r"] == 32
     assert p["model_config"]["lora_alpha"] == 64
-    # preference_alignment → DPO/ORPO Trainer
+    # preference_alignment -> DPO/ORPO Trainer
     assert p["framework"]["trainer_class"] in {"DPOTrainer", "ORPOTrainer", "GRPOTrainer"}
-    # 16GB → llamafactory
+    # 16GB -> llamafactory
     assert p["framework"]["name"] == "llamafactory"
 
 
 def test_low_vram_boundary_8gb_triggers_unsloth_4bit():
-    """VRAM=8（左边界）→ unsloth + 4bit + QLoRA。"""
+    """VRAM=8 (left boundary) -> unsloth + 4bit + QLoRA."""
     params = "1.5B"
     plan = plan_training(
         model_spec=_model_spec(params),
         training_goal="instruction_tuning",
         data_size=50000,
         data_quality="medium",
-        vram_budget_gb=8.0,  # 边界 8 → [8,12)
+        vram_budget_gb=8.0,  # boundary 8 -> [8,12)
         framework_pref="auto",
         epochs_override=None,
     )
@@ -458,7 +465,7 @@ def test_low_vram_boundary_8gb_triggers_unsloth_4bit():
 
 
 def test_high_vram_boundary_24gb_triggers_llamafactory_16bit():
-    """VRAM=24 → 落在 [16,24) 区间 → llamafactory + 16bit。"""
+    """VRAM=24 -> falls in [16,24) -> llamafactory + 16bit."""
     params = "3B"
     plan = plan_training(
         model_spec=_model_spec(params),
@@ -483,7 +490,7 @@ def test_high_vram_boundary_24gb_triggers_llamafactory_16bit():
 
 
 def test_small_data_500_triggers_overfit_risk():
-    """500 样本极小 → 应触发"数据极少，LoRA 大 rank 易过拟合"风险。"""
+    """500 samples is tiny -> should trigger the "数据极少，LoRA 大 rank 易过拟合" risk."""
     params = "3B"
     plan = plan_training(
         model_spec=_model_spec(params),
@@ -502,19 +509,19 @@ def test_small_data_500_triggers_overfit_risk():
     _print_plan_summary(plan, "3B/instruction_tuning/16GB/500 (小数据)")
 
     _assert_plan_schema(p, params, "instruction_tuning", 16.0, 500)
-    # 风险列表应非空且至少有一条提到"过拟合"或类似关键词
+    # risk list should be non-empty and at least one entry mentions "过拟合" or similar
     risks_text = " ".join(r["risk"] for r in p["risks"])
     assert any(kw in risks_text for kw in ["过拟合", "数据极少", "数据"]), \
         f"小数据应触发过拟合风险，实际: {p['risks']}"
-    # low quality → loose filter
+    # low quality -> loose filter
     assert p["data"]["quality_filter"] == "loose"
-    # 500 < 1K → epochs 区间 [5,10]
+    # 500 < 1K -> epochs range [5,10]
     assert 5 <= p["training"]["epochs"] <= 10, \
         f"<1K 样本应 epochs∈[5,10], 实得={p['training']['epochs']}"
 
 
 def test_large_data_50k_triggers_low_epoch():
-    """50K 样本（中大数据）→ epochs 应在 [2,3]。"""
+    """50K samples (medium-large) -> epochs should be in [2,3]."""
     params = "1.5B"
     plan = plan_training(
         model_spec=_model_spec(params),
@@ -533,7 +540,7 @@ def test_large_data_50k_triggers_low_epoch():
     _print_plan_summary(plan, "1.5B/chat_sft/16GB/50K (大数据)")
 
     _assert_plan_schema(p, params, "chat_sft", 16.0, 50000)
-    # 50K ∈ [10K,100K) → epochs 区间 [2,3]
+    # 50K ∈ [10K,100K) -> epochs range [2,3]
     assert 2 <= p["training"]["epochs"] <= 3, \
         f"50K 应 epochs∈[2,3], 实得={p['training']['epochs']}"
     # high quality → strict
@@ -541,15 +548,15 @@ def test_large_data_50k_triggers_low_epoch():
 
 
 def test_framework_pref_unsloth_overrides_auto():
-    """framework_pref='unsloth' 显式指定 → 应绕过 auto 选择。"""
+    """framework_pref='unsloth' explicit -> should bypass auto selection."""
     params = "7B"
     plan = plan_training(
         model_spec=_model_spec(params),
         training_goal="instruction_tuning",
         data_size=5000,
         data_quality="medium",
-        vram_budget_gb=24.0,  # auto 会选 llamafactory
-        framework_pref="unsloth",  # 显式 unsloth
+        vram_budget_gb=24.0,  # auto would pick llamafactory
+        framework_pref="unsloth",  # explicit unsloth
         epochs_override=None,
     )
     if _SKIP_ON_SKELETON:
@@ -564,16 +571,16 @@ def test_framework_pref_unsloth_overrides_auto():
 
 
 def test_epochs_override_bypasses_auto():
-    """epochs_override=5 → 应直接生效，绕过自动决策。"""
+    """epochs_override=5 -> takes effect directly, bypassing automatic decision."""
     params = "0.5B"
     plan = plan_training(
         model_spec=_model_spec(params),
         training_goal="instruction_tuning",
-        data_size=50000,  # auto 会选 2-3
+        data_size=50000,  # auto would pick 2-3
         data_quality="medium",
         vram_budget_gb=16.0,
         framework_pref="auto",
-        epochs_override=5,  # 显式 5
+        epochs_override=5,  # explicit 5
     )
     if _SKIP_ON_SKELETON:
         plan = _require_plan(plan, "epochs_override")
@@ -588,7 +595,7 @@ def test_epochs_override_bypasses_auto():
 
 
 def test_arch_qwen2_uses_chatml_template():
-    """arch=qwen2 → 部署块 chat_template_check 应关注 chatml。"""
+    """arch=qwen2 -> deployment block chat_template_check should watch chatml."""
     params = "1.5B"
     plan = plan_training(
         model_spec=ModelSpec(
@@ -612,15 +619,15 @@ def test_arch_qwen2_uses_chatml_template():
     _print_plan_summary(plan, "1.5B/chat_sft/qwen2/16GB/5K")
 
     _assert_plan_schema(p, params, "chat_sft", 16.0, 5000)
-    # chat_template_check 必须为 True（spec 强制）
+    # chat_template_check must be True (mandated by spec)
     assert p["deployment"]["chat_template_check"] is True
-    # eval_command_template 应包含 lm-eval
+    # eval_command_template should contain lm-eval
     assert "lm-eval" in p["evaluation"]["eval_command_template"] or \
            "lm_eval" in p["evaluation"]["eval_command_template"]
 
 
 def test_all_params_combo_smoke():
-    """冒烟测试：4 params × 1 个常见 goal 全部跑一遍 plan_training。"""
+    """Smoke test: run plan_training for 4 params × 1 common goal."""
     skipped = 0
     for params in ["0.5B", "1.5B", "3B", "7B"]:
         for vram in [8.0, 16.0, 24.0]:
@@ -638,7 +645,7 @@ def test_all_params_combo_smoke():
                 skipped += 1
                 continue
             _assert_plan_schema(p, params, "instruction_tuning", vram, 5000)
-            # 关键不变量：lora_r 与 PARAMS_TABLE 一致
+            # Key invariant: lora_r matches PARAMS_TABLE
             assert p["model_config"]["lora_r"] == PARAMS_TABLE[params]["lora_r"]
             assert p["model_config"]["lora_alpha"] == PARAMS_TABLE[params]["lora_alpha"]
     if skipped == 12:
@@ -649,11 +656,11 @@ def test_all_params_combo_smoke():
 
 
 # ---------------------------------------------------------------------------
-# CLI 入口：python3 test_slm_trainer.py -v
+# CLI entry: python3 test_slm_trainer.py -v
 # ---------------------------------------------------------------------------
 
 def _run_pytest_like() -> int:
-    """无 pytest 时的轻量运行器：收集 test_* 逐个执行。"""
+    """Lightweight runner without pytest: collect test_* functions and run them one by one."""
     import inspect
     import traceback
 
@@ -667,7 +674,7 @@ def _run_pytest_like() -> int:
     for name, fn in funcs:
         sig = inspect.signature(fn)
         if len(sig.parameters) != 0:
-            # pytest 风格的非主用例签名 — 跳过
+            # pytest-style signature with args — skip
             continue
         print(f"[ RUN  ] {name}")
         try:
@@ -687,10 +694,10 @@ def _run_pytest_like() -> int:
 
 
 if __name__ == "__main__":
-    # 优先用 pytest（更标准的 verbose 输出）；没有就 fallback
+    # Prefer pytest (more standard verbose output); fall back if unavailable
     try:
         import pytest  # noqa: F401
-        # 收集本文件 main 参数（pytest 会接管 argv）
+        # Collect this file's main args (pytest takes over argv)
         import pytest as _pytest
         sys.exit(_pytest.main([__file__, "-v"] + sys.argv[1:]))
     except ImportError:

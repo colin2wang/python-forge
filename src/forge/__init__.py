@@ -1,9 +1,9 @@
-"""Forge (Forge) — 自动化训练-评估-审计 Agent 框架。
+"""Forge — autonomous train–evaluate–audit Agent framework.
 
-ADK-style LoopAgent: Sense → Think → Act → Observe 闭环。
+ADK-style LoopAgent: Sense → Think → Act → Observe loop.
 
-顶层入口:
-    - forge.agent.ForgeAgent    — 主 Loop (run_loop / write_health_report)
+Top-level entry points:
+    - forge.agent.ForgeAgent    — main loop (run_loop / write_health_report)
     - forge.agent.run_loop_cli   — CLI: python -m forge.agent
 """
 
