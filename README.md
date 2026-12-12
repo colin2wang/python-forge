@@ -8,6 +8,27 @@
 sense → experience → diagnose → plan → train → evaluate → decide → learn → notify
 ```
 
+```mermaid
+flowchart TD
+    START([systemd timer triggers cycle]) --> LOCK{"Loop lock free?<br/>(~/.forge/.loop.lock)"}
+    LOCK -- no --> EXIT_LOCK[Exit: another loop running]
+    LOCK -- yes --> PRE{"Preconditions pass?"}
+    PRE -- no --> FAILCOUNT[Increment consecutive_failures<br/>return precondition_blocked]
+    PRE -- yes --> SENSE["Sense — 6 ecosystem probes<br/>GPU / data / model / training / external / goal"]
+    SENSE --> COLLECT["CollectAgent — data gap check<br/>crawl → dedup → audit → copyright → clean → index"]
+    COLLECT --> TRAIN["TrainAgent — safety gates<br/>VRAM / data volume / conflict / failure rate"]
+    TRAIN -- gates pass --> RUN["QLoRA / full-finetune training<br/>systemd-run subprocess + watchdog<br/>warm-start resume from latest checkpoint"]
+    TRAIN -- gates fail --> SKIP[Skip training this cycle]
+    RUN --> EVAL["Evaluate — L1 pattern rules<br/>L2 LLM-judge / L3 cross battles"]
+    EVAL --> DECIDE{"Decide — goal met?"}
+    DECIDE -- yes --> LEARN["Learn — persist results & lessons<br/>to experience.db"]
+    DECIDE -- no --> ADJUST["Adjust / rollback /<br/>escalate to human after 4 no-progress"]
+    ADJUST --> LEARN
+    LEARN --> NOTIFY["Notify — Feishu webhook cards<br/>silent on success, escalate on anomaly"]
+    SKIP --> NOTIFY
+    NOTIFY --> PERSIST[Persist last_run status<br/>release lock, end cycle]
+```
+
 ## How It Works
 
 1. **Sense** — 6 probes collect the training ecosystem snapshot: GPU (nvidia-smi / torch fallback), data freshness, production model (Ollama), training process state, external services, and goal gap.
