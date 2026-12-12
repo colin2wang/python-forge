@@ -1,7 +1,8 @@
 """Publication audit SLM — rule layer semantic constants module.
 
-Sources: 《出版管理条例》Article 25 (10 prohibited items) + 《网络出版服务管理规定》Article 24
-      + 《图书出版管理规定》《重大选题备案办法》《行业自律规约》etc.
+Sources: Regulation 25 of the Publication Management Ordinance (10 prohibited items)
+      + Regulation 24 of the Internet Publication Service Management Rules
+      + Book Publication Management Rules / Major Topic Filing Measures / Industry Self-Discipline Convention, etc.
 
 This module is shared by synthesis scripts (generate) and validators (validator),
 ensuring training data and evaluation data use the same enumeration/rules, avoiding drift.
@@ -17,7 +18,7 @@ from __future__ import annotations
 # ---------------------------------------------------------------------------
 # 1. 13 risk tag enumeration (code -> semantic name)
 # ---------------------------------------------------------------------------
-# Source mapping: 《出版管理条例》Article 25 ten prohibited items + fallback (A9) + historical nihilism (B1)
+# Source mapping: ten prohibited items of Publication Management Ordinance Article 25 + fallback (A9) + historical nihilism (B1)
 #          + public order and good morals (B2) + minor protection (B3) + fallback no problem (C0).
 RISK_TAGS: dict[str, str] = {
     "A1": "反对宪法基本原则",
@@ -38,11 +39,11 @@ RISK_TAGS: dict[str, str] = {
 # ---------------------------------------------------------------------------
 # 2. 5 regulation codes
 # ---------------------------------------------------------------------------
-# PUBLISH_REG#25: 《出版管理条例》Article 25 (main legal source)
-# NET_PUBLISH#24: 《网络出版服务管理规定》Article 24
-# ILLEGAL_PUB:    《图书出版管理规定》prohibited situations
-# FOREIGN_PUB:    《重大选题备案办法》foreign-related topics
-# INDUSTRY_RULE:  《行业自律规约》etc industry norms
+# PUBLISH_REG#25: Publication Management Ordinance Article 25 (main legal source)
+# NET_PUBLISH#24: Internet Publication Service Management Rules Article 24
+# ILLEGAL_PUB:    Book Publication Management Rules prohibited situations
+# FOREIGN_PUB:    Major Topic Filing Measures foreign-related topics
+# INDUSTRY_RULE:  Industry Self-Discipline Convention etc industry norms
 LEGAL_REGULATIONS: dict[str, str] = {
     "PUBLISH_REG#25": "《出版管理条例》第二十五条",
     "NET_PUBLISH#24": "《网络出版服务管理规定》第二十四条",
@@ -126,7 +127,7 @@ TRIGGER_KEYWORDS: dict[str, list[str]] = {
 # ---------------------------------------------------------------------------
 # 6. Article 25 10 prohibited items -> tag mapping
 # ---------------------------------------------------------------------------
-# Source: 《出版管理条例》Article 25 original text ten clauses.
+# Source: Publication Management Ordinance Article 25 original text ten clauses.
 ARTICLE25_TO_TAG: dict[str, str] = {
     "反对宪法确定的基本原则": "A1",
     "危害国家统一、主权和领土完整": "A2",

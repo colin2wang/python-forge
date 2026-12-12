@@ -140,8 +140,9 @@ def _require_plan(plan: Any, label: str) -> Any:
     """
     if plan is not None:
         return plan
-    msg = (f"[SKIP] {label} — slm_trainer.plan_training() 尚未实现 "
-           f"（骨架阶段返回 None）。实现后本用例会自动转为真实断言。")
+    msg = (f"[SKIP] {label} — slm_trainer.plan_training() not implemented yet "
+           f"(skeleton phase returns None); this case auto-promotes to real "
+           f"assertions once implemented.")
     try:
         import pytest
         pytest.skip(msg)
@@ -170,12 +171,12 @@ def _assert_plan_schema(plan_dict: Dict[str, Any], params: str, training_goal: s
         "hardware", "evaluation", "deployment", "risks", "estimated_runtime_hours",
     }
     assert required_top.issubset(plan_dict.keys()), \
-        f"plan_dict 缺少顶层字段: {required_top - set(plan_dict.keys())}"
+        f"plan_dict missing top-level fields: {required_top - set(plan_dict.keys())}"
 
     # ---- 2. plan_id format ----
     plan_id = plan_dict["plan_id"]
     assert isinstance(plan_id, str) and plan_id.startswith("slm-"), \
-        f"plan_id 格式错: {plan_id}"
+        f"plan_id bad format: {plan_id}"
 
     # ---- 3. model_config ----
     mc = plan_dict["model_config"]
@@ -183,16 +184,16 @@ def _assert_plan_schema(plan_dict: Dict[str, Any], params: str, training_goal: s
     expected_r = PARAMS_TABLE[params]["lora_r"]
     expected_alpha = PARAMS_TABLE[params]["lora_alpha"]
     assert mc["lora_r"] == expected_r, \
-        f"{params} lora_r 应={expected_r}, 实得={mc['lora_r']}"
+        f"{params} lora_r expected={expected_r}, got={mc['lora_r']}"
     assert mc["lora_alpha"] == expected_alpha, \
-        f"{params} lora_alpha 应={expected_alpha}, 实得={mc['lora_alpha']}"
+        f"{params} lora_alpha expected={expected_alpha}, got={mc['lora_alpha']}"
     assert mc["lora_alpha"] == 2 * mc["lora_r"], \
-        "lora_alpha 应 = 2 * lora_r（spec §2 关键规则）"
+        "lora_alpha should equal 2 * lora_r (spec §2 key rule)"
     assert isinstance(mc["lora_dropout"], (int, float))
     assert 0.0 <= mc["lora_dropout"] <= 0.5, \
-        f"lora_dropout 越界: {mc['lora_dropout']}"
+        f"lora_dropout out of range: {mc['lora_dropout']}"
     assert isinstance(mc["target_modules"], list) and len(mc["target_modules"]) >= 4
-    assert mc["bits"] in (4, 8, 16), f"bits 非法: {mc['bits']}"
+    assert mc["bits"] in (4, 8, 16), f"bits invalid: {mc['bits']}"
     assert isinstance(mc["use_qlora"], bool)
 
     # ---- 4. training ----
@@ -201,18 +202,18 @@ def _assert_plan_schema(plan_dict: Dict[str, Any], params: str, training_goal: s
     expected_lr = PARAMS_TABLE[params]["lora_lr"]
     # Tolerant range in case the implementation allows a task_specific LR correction
     assert 5e-5 <= tr["learning_rate"] <= 5e-4, \
-        f"learning_rate 越界: {tr['learning_rate']}"
+        f"learning_rate out of range: {tr['learning_rate']}"
     # Data-permitted LR deviation (task_specific + small data -> 5e-5 correction)
     if training_goal == "task_specific" and data_size < 5000:
         assert tr["learning_rate"] <= expected_lr, \
-            "task_specific+小数据 应降 LR"
+            "task_specific + small data should lower LR"
     else:
         assert abs(tr["learning_rate"] - expected_lr) < 1e-6, \
-            f"learning_rate 应={expected_lr}, 实得={tr['learning_rate']}"
+            f"learning_rate expected={expected_lr}, got={tr['learning_rate']}"
 
     assert 1 <= tr["batch_size"] <= 64
     assert 1 <= tr["grad_accum"] <= 64
-    assert 1 <= tr["epochs"] <= 50, f"epochs 越界: {tr['epochs']}"
+    assert 1 <= tr["epochs"] <= 50, f"epochs out of range: {tr['epochs']}"
     assert 0.0 <= tr["warmup_ratio"] <= 0.5
     assert tr["scheduler"] in {"cosine", "linear", "constant", "constant_with_warmup"}
     assert tr["optimizer"] in {"adamw_torch", "adamw_torch_fused",
@@ -250,7 +251,7 @@ def _assert_plan_schema(plan_dict: Dict[str, Any], params: str, training_goal: s
         assert fw["trainer_class"] in {"DPOTrainer", "ORPOTrainer", "GRPOTrainer"}
     else:
         assert fw["trainer_class"] == expected_trainer[training_goal], \
-            f"{training_goal} 应={expected_trainer[training_goal]}, 实得={fw['trainer_class']}"
+            f"{training_goal} expected={expected_trainer[training_goal]}, got={fw['trainer_class']}"
 
     # ---- 7. hardware ----
     hw = plan_dict["hardware"]
@@ -260,7 +261,7 @@ def _assert_plan_schema(plan_dict: Dict[str, Any], params: str, training_goal: s
     assert isinstance(hw["supports_current_gpu"], bool)
     # Key invariant: supports_current_gpu == (vram_required_gb <= vram_budget_gb)
     assert hw["supports_current_gpu"] == (hw["vram_required_gb"] <= vram_budget_gb + 0.01), \
-        f"supports_current_gpu 与 vram 关系矛盾: {hw}"
+        f"supports_current_gpu contradicts vram budget: {hw}"
     assert isinstance(hw["estimated_batch_throughput"], str)
 
     # ---- 8. evaluation ----
@@ -268,7 +269,7 @@ def _assert_plan_schema(plan_dict: Dict[str, Any], params: str, training_goal: s
     assert isinstance(ev["benchmarks"], list) and len(ev["benchmarks"]) >= 1
     for b in ev["benchmarks"]:
         assert b in {"mmlu", "gsm8k", "hellaswag", "humaneval", "mbpp",
-                     "ifeval", "mt_bench", "ceval", "cmmlu"}, f"未知 benchmark: {b}"
+                     "ifeval", "mt_bench", "ceval", "cmmlu"}, f"unknown benchmark: {b}"
     assert isinstance(ev["fewshot"], dict)
     assert isinstance(ev["custom_eval"], list)
     assert isinstance(ev["eval_command_template"], str)
@@ -324,7 +325,7 @@ def test_params_0_5b_instruction_tuning_8gb_500():
 
     # small data -> epochs should be high (>=3)
     assert p["training"]["epochs"] >= 3, \
-        f"小数据 500 应 epochs>=3, 实得={p['training']['epochs']}"
+        f"small data 500 should have epochs>=3, got={p['training']['epochs']}"
     # 8GB falls in [8,12) -> unsloth + 4bit + QLoRA
     assert p["framework"]["name"] == "unsloth"
     assert p["model_config"]["bits"] == 4
@@ -332,7 +333,7 @@ def test_params_0_5b_instruction_tuning_8gb_500():
     # 0.5B LoRA r=8
     assert p["model_config"]["lora_r"] == 8
     # tiny data -> should trigger a risk entry
-    assert len(p["risks"]) >= 1, "小数据应触发过拟合风险"
+    assert len(p["risks"]) >= 1, "small data should trigger overfit risk"
 
 
 def test_params_1_5b_chat_sft_16gb_5000():
@@ -402,7 +403,7 @@ def test_params_3b_task_specific_24gb_50000():
     assert p["model_config"]["bits"] == 16
     # task_specific defaults epochs=2; 50K falls in [10K,100K) -> range [2,3]
     assert 2 <= p["training"]["epochs"] <= 3, \
-        f"task_specific 50K 应 epochs∈[2,3], 实得={p['training']['epochs']}"
+        f"task_specific 50K should have epochs in [2,3], got={p['training']['epochs']}"
     # task_specific -> humaneval/mbpp
     assert any(b in {"humaneval", "mbpp"} for b in p["evaluation"]["benchmarks"])
     # high data quality -> strict filter
@@ -456,7 +457,7 @@ def test_low_vram_boundary_8gb_triggers_unsloth_4bit():
         if plan == "__SKIP__":
             return
     p = _to_dict(plan)
-    _print_plan_summary(plan, "1.5B/instruction_tuning/8GB/50K (边界)")
+    _print_plan_summary(plan, "1.5B/instruction_tuning/8GB/50K (boundary)")
 
     _assert_plan_schema(p, params, "instruction_tuning", 8.0, 50000)
     assert p["framework"]["name"] == "unsloth"
@@ -481,7 +482,7 @@ def test_high_vram_boundary_24gb_triggers_llamafactory_16bit():
         if plan == "__SKIP__":
             return
     p = _to_dict(plan)
-    _print_plan_summary(plan, "3B/chat_sft/24GB/10K (边界)")
+    _print_plan_summary(plan, "3B/chat_sft/24GB/10K (boundary)")
 
     _assert_plan_schema(p, params, "chat_sft", 24.0, 10000)
     assert p["framework"]["name"] == "llamafactory"
@@ -490,7 +491,7 @@ def test_high_vram_boundary_24gb_triggers_llamafactory_16bit():
 
 
 def test_small_data_500_triggers_overfit_risk():
-    """500 samples is tiny -> should trigger the "数据极少，LoRA 大 rank 易过拟合" risk."""
+    """500 samples is tiny -> should trigger the 'data_size < 1000' overfit-risk template."""
     params = "3B"
     plan = plan_training(
         model_spec=_model_spec(params),
@@ -506,18 +507,18 @@ def test_small_data_500_triggers_overfit_risk():
         if plan == "__SKIP__":
             return
     p = _to_dict(plan)
-    _print_plan_summary(plan, "3B/instruction_tuning/16GB/500 (小数据)")
+    _print_plan_summary(plan, "3B/instruction_tuning/16GB/500 (small data)")
 
     _assert_plan_schema(p, params, "instruction_tuning", 16.0, 500)
     # risk list should be non-empty and at least one entry mentions "过拟合" or similar
     risks_text = " ".join(r["risk"] for r in p["risks"])
     assert any(kw in risks_text for kw in ["过拟合", "数据极少", "数据"]), \
-        f"小数据应触发过拟合风险，实际: {p['risks']}"
+        f"small data should trigger overfit risk, actual: {p['risks']}"
     # low quality -> loose filter
     assert p["data"]["quality_filter"] == "loose"
     # 500 < 1K -> epochs range [5,10]
     assert 5 <= p["training"]["epochs"] <= 10, \
-        f"<1K 样本应 epochs∈[5,10], 实得={p['training']['epochs']}"
+        f"<1K samples should have epochs in [5,10], got={p['training']['epochs']}"
 
 
 def test_large_data_50k_triggers_low_epoch():
@@ -537,12 +538,12 @@ def test_large_data_50k_triggers_low_epoch():
         if plan == "__SKIP__":
             return
     p = _to_dict(plan)
-    _print_plan_summary(plan, "1.5B/chat_sft/16GB/50K (大数据)")
+    _print_plan_summary(plan, "1.5B/chat_sft/16GB/50K (large data)")
 
     _assert_plan_schema(p, params, "chat_sft", 16.0, 50000)
     # 50K ∈ [10K,100K) -> epochs range [2,3]
     assert 2 <= p["training"]["epochs"] <= 3, \
-        f"50K 应 epochs∈[2,3], 实得={p['training']['epochs']}"
+        f"50K should have epochs in [2,3], got={p['training']['epochs']}"
     # high quality → strict
     assert p["data"]["quality_filter"] == "strict"
 
@@ -591,7 +592,7 @@ def test_epochs_override_bypasses_auto():
 
     _assert_plan_schema(p, params, "instruction_tuning", 16.0, 50000)
     assert p["training"]["epochs"] == 5, \
-        f"epochs_override 应生效, 实得={p['training']['epochs']}"
+        f"epochs_override should take effect, got={p['training']['epochs']}"
 
 
 def test_arch_qwen2_uses_chatml_template():
@@ -649,10 +650,10 @@ def test_all_params_combo_smoke():
             assert p["model_config"]["lora_r"] == PARAMS_TABLE[params]["lora_r"]
             assert p["model_config"]["lora_alpha"] == PARAMS_TABLE[params]["lora_alpha"]
     if skipped == 12:
-        pytest_skip_or_print("smoke (4×3)", "plan_training() 骨架未实现，全部 12 组合跳过")
+        pytest_skip_or_print("smoke (4×3)", "plan_training() skeleton not implemented; all 12 combos skipped")
         return
-    print(f"\n[smoke] 4 params × 3 vram 共 {12 - skipped} 组合通过 schema 断言 "
-          f"（{skipped} 跳过）")
+    print(f"\n[smoke] 4 params × 3 vram: {12 - skipped} combos passed schema assertions "
+          f"({skipped} skipped)")
 
 
 # ---------------------------------------------------------------------------
@@ -670,7 +671,7 @@ def _run_pytest_like() -> int:
         if name.startswith("test_") and callable(obj)
     ]
     passed, failed = 0, 0
-    print(f"\n=== slm_trainer 测试：发现 {len(funcs)} 个用例 ===\n")
+    print(f"\n=== slm_trainer tests: found {len(funcs)} cases ===\n")
     for name, fn in funcs:
         sig = inspect.signature(fn)
         if len(sig.parameters) != 0:
@@ -689,7 +690,7 @@ def _run_pytest_like() -> int:
             print(f"[ ERROR] {name}: {type(e).__name__}: {e}\n")
             traceback.print_exc()
             failed += 1
-    print(f"=== 结果: {passed} passed, {failed} failed ===")
+    print(f"=== result: {passed} passed, {failed} failed ===")
     return 0 if failed == 0 else 1
 
 

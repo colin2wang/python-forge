@@ -346,7 +346,7 @@ def build_response(
         legal_regulation: in 5 regulation codes, default inferred from risk_tag
         confidence: 0.00-1.00, default 0.90
         technique: 6 major packaging technique codes, default inferred from risk_tag
-        strength: argument strength in {强, 中, 弱}
+        strength: argument strength; one of the strength codes ("强"/"中"/"弱")
         has_boundary: whether to trigger boundary case downgrade
 
     Returns:

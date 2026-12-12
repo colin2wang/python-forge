@@ -2,7 +2,7 @@
 
 Root cause of the L1 weakness: hook_strength expressed the pragmatic property of
 a "hook" via keyword matching, causing Goodhart backlash (the model learns to
-stuff literal words like "系统/打脸/重生" instead of writing a good hook).
+stuff literal words like "系统"/"打脸"/"重生" instead of writing a good hook).
 Fix: qwen3:8b-64k acts as the LLM judge, scoring suspense/conflict/
 expectation-subversion/information-gap/emotional-tension 0-5 and normalizing to 0-1.
 

@@ -91,8 +91,8 @@ DEFAULT_MAX_CLICHE_RATE = 0.10
 DEFAULT_MAX_DOMINANT_RATIO = 0.80
 
 DEFAULT_COT_CLICHES = (
-    # Removed 3 overly generic phrases ("此类内容"/"这类内容"/"该类型内容"),
-    # they are legal document writing terms, real violation samples' judgment_argument section will always contain them.
+    # Removed 3 overly generic phrases ("此类内容"/"这类内容"/"该类型内容"):
+    # they are legal-document writing terms; real violation samples' judgment_argument section will always contain them.
     "第一步",
     "第二步",
     "第三步",
